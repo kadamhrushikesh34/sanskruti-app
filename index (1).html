@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f2a5c">
+<title>Sanskruti Classes</title>
+<link rel="icon" href="logo.png">
+<style>
+:root{--navy:#1f2a5c;--gold:#c8963e;--bg:#f4f5f9;--card:#fff;--ink:#1b1f33;--muted:#667;--line:#dfe2ec;--ok:#1a7f4b;--bad:#b3261e;--soft:#eef0f8}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#app{max-width:1100px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+header.top{background:var(--navy);color:#fff;display:flex;align-items:center;gap:10px;padding:10px 14px;position:sticky;top:0;z-index:5}
+header.top img{width:38px;height:38px;border-radius:50%;background:#fff;object-fit:cover}
+header.top b{font-size:16px;letter-spacing:.3px}header.top small{display:block;color:#d8c08a;font-size:11px}
+main{flex:1;padding:14px;padding-bottom:84px;width:100%}
+nav.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav.bar button{flex:1;max-width:180px;background:none;border:0;padding:10px 4px;font:inherit;font-size:12px;color:var(--muted);cursor:pointer}
+nav.bar button.on{color:var(--navy);font-weight:700;border-top:3px solid var(--gold);margin-top:-1px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{margin:4px 0 12px;font-size:19px;color:var(--navy)}h3{margin:0 0 8px;font-size:16px;color:var(--navy)}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);border-color:var(--gold)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
+.btn{display:inline-block;background:var(--navy);color:#fff;border:0;border-radius:9px;padding:11px 18px;font:inherit;font-weight:600;cursor:pointer}
+.btn.gold{background:var(--gold);color:#231a05}.btn.line{background:#fff;color:var(--navy);border:1px solid var(--navy)}.btn.red{background:var(--bad)}
+.btn[disabled]{opacity:.55;cursor:default}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1;padding:10px;border:1px solid var(--line);background:#fff;border-radius:9px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.msg{padding:10px 12px;border-radius:8px;margin:10px 0;font-size:14px}.msg.err{background:#fdecea;color:var(--bad)}.msg.ok{background:#e6f4ec;color:var(--ok)}.msg.info{background:var(--soft);color:var(--navy)}
+.login{max-width:430px;margin:20px auto}.login .brand{text-align:center;margin-bottom:10px}.login .brand img{width:84px;height:84px;border-radius:50%}
+.login .brand h1{margin:6px 0 0;font-size:21px;color:var(--navy);letter-spacing:.5px}.login .brand p{margin:2px 0 0;color:var(--gold);font-size:13px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl th{text-align:left;background:var(--soft);padding:8px;color:var(--navy);position:sticky;top:0}.tbl td{padding:8px;border-top:1px solid var(--line);vertical-align:top}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:#fff}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:var(--soft);color:var(--navy)}.pill.bad{background:#fdecea;color:var(--bad)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.check{display:flex;gap:8px;align-items:flex-start;margin:10px 0;font-size:14px;color:var(--ink)}.check input{width:auto;margin-top:3px}
+.rules{border:2px solid var(--navy);border-radius:10px;padding:10px 14px}.rules ol{margin:6px 0 0;padding-left:20px}
+.big{font-size:26px;font-weight:800;color:var(--navy);letter-spacing:1px}
+@media(min-width:900px){nav.bar{position:static;border:0;border-bottom:1px solid var(--line);margin-top:0;padding-bottom:0}main{padding-bottom:30px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="config.js"></script>
+<script src="sb.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
