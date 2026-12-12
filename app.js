@@ -1,6 +1,11 @@
 (function () {
   'use strict';
   const C = window.SK_CONFIG, SB = window.SB;
+  // empty (null / false) pieces must never print the word "null": drop them before they reach the page
+  ['replaceChildren', 'append', 'prepend'].forEach((fn) => {
+    const orig = Element.prototype[fn];
+    Element.prototype[fn] = function (...kids) { return orig.apply(this, kids.filter((k) => k != null && k !== false)); };
+  });
   // styles for the attendance screens (kept here so only app.js and sb.js change)
   const extraCss = document.createElement('style');
   extraCss.textContent = `input[type=checkbox]{width:auto;flex:none;margin:0}label:has(>input[type=checkbox]){display:flex;gap:8px;align-items:center;text-align:left}.att-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}.att-row:last-child{border-bottom:0}
@@ -208,6 +213,7 @@ body.viewing{overflow:hidden}
       msg.replaceChildren();
       const need = [['full_name', "student's name"], ['dob', 'date of birth'], ['gender', 'gender'], ['standard', 'class'], ['mobile', 'mobile number']].find(([k]) => !f[k].value.trim());
       if (need) return msg.append(h('div', { class: 'msg err' }, 'Please fill the ' + need[1] + '.'));
+      if (f.standard.value !== 'MSCIT' && !f.medium.value) return msg.append(h('div', { class: 'msg err' }, 'Please choose the medium (Marathi, Semi-English or English).'));
       if (!/^[0-9]{10}$/.test(f.mobile.value)) return msg.append(h('div', { class: 'msg err' }, 'The mobile number must be exactly 10 digits.'));
       for (const k of ['parent_mobile', 'parent_alt_mobile']) if (f[k].value && !/^[0-9]{10}$/.test(f[k].value)) return msg.append(h('div', { class: 'msg err' }, 'The parent mobile number must be exactly 10 digits.'));
       if (f.aadhaar && f.aadhaar.value && f.aadhaar.value.length !== 12) return msg.append(h('div', { class: 'msg err' }, 'Aadhaar must be 12 digits, or leave it empty.'));
