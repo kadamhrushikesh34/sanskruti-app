@@ -3,7 +3,7 @@
   const C = window.SK_CONFIG, SB = window.SB;
   // styles for the attendance screens (kept here so only app.js and sb.js change)
   const extraCss = document.createElement('style');
-  extraCss.textContent = `.att-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}.att-row:last-child{border-bottom:0}
+  extraCss.textContent = `input[type=checkbox]{width:auto;flex:none;margin:0}label:has(>input[type=checkbox]){display:flex;gap:8px;align-items:center;text-align:left}.att-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}.att-row:last-child{border-bottom:0}
 .att-roll{width:46px;font-weight:700;color:var(--navy)}.att-name{flex:1;min-width:0;overflow-wrap:anywhere}
 .seg{display:flex;gap:6px}.seg button{width:44px;height:38px;border:1px solid var(--line);background:#fff;border-radius:8px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
 .seg .seg-p.on{background:var(--ok);border-color:var(--ok);color:#fff}.seg .seg-a.on{background:var(--bad);border-color:var(--bad);color:#fff}
