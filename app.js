@@ -40,6 +40,8 @@
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #printArea .tbl th{position:static}
 }
+
+.top-badge{background:var(--gold);color:#231a05;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;margin-left:6px;white-space:nowrap}
 `;
   document.head.append(extraCss);
   const STDS = ['5', '6', '7', '8', '9', '10', 'MSCIT'];
@@ -560,6 +562,307 @@
     return h('div', {}, h('h2', {}, 'My fees'), box);
   }
 
+
+  // ---- results and ranks ----
+  const EXAM_TYPES = ['Chapter test', 'Unit test', 'Semester exam', 'Prelim'];
+  const nz = (n) => String(Math.round(Number(n) * 100) / 100);
+  const normRoll = (x) => String(x == null ? '' : x).replace(/\s+/g, '').toUpperCase();
+
+  // Reading a marks file: CSV, or an Excel .xlsx (an .xlsx is a zip of XML files, read here without any library)
+  function parseCsv(text) {
+    text = text.replace(/^﻿/, '');
+    const first = text.split(/\r?\n/, 1)[0] || '';
+    const d = [',', ';', '\t'].map((c) => [c, first.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
+    const rows = []; let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += c; }
+      else if (c === '"') q = true;
+      else if (c === d) { row.push(cur); cur = ''; }
+      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (c !== '\r') cur += c;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some((x) => x !== ''));
+  }
+  async function inflateRaw(bytes) {
+    const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  }
+  async function unzip(buf) {
+    const u8 = new Uint8Array(buf), dv = new DataView(buf);
+    let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('This file is not a valid Excel (.xlsx) file.');
+    const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const files = {};
+    for (let i = 0; i < n; i++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true);
+      files[new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl))] = { method: dv.getUint16(p + 10, true), csize: dv.getUint32(p + 20, true), off: dv.getUint32(p + 42, true) };
+      p += 46 + nl + xl + cl;
+    }
+    return { async get(name) {
+      const f = files[name]; if (!f) return null;
+      const start = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true), data = u8.subarray(start, start + f.csize);
+      return new TextDecoder().decode(f.method === 0 ? data : await inflateRaw(data));
+    } };
+  }
+  const colIdx = (ref) => { let n = 0; for (const ch of String(ref).replace(/[0-9]/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  async function readXlsx(buf) {
+    const z = await unzip(buf), dp = new DOMParser(), ss = [];
+    const sx = await z.get('xl/sharedStrings.xml');
+    if (sx) dp.parseFromString(sx, 'application/xml').querySelectorAll('si').forEach((si) => ss.push(Array.from(si.querySelectorAll('t')).map((t) => t.textContent).join('')));
+    let path = 'xl/worksheets/sheet1.xml';
+    const wb = await z.get('xl/workbook.xml'), rel = await z.get('xl/_rels/workbook.xml.rels');
+    if (wb && rel) {
+      const sh = dp.parseFromString(wb, 'application/xml').querySelector('sheet');
+      const rid = sh && (sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id'));
+      if (rid) dp.parseFromString(rel, 'application/xml').querySelectorAll('Relationship').forEach((r) => { if (r.getAttribute('Id') === rid) { const t = r.getAttribute('Target'); path = t.startsWith('/') ? t.slice(1) : 'xl/' + t; } });
+    }
+    const sheet = await z.get(path); if (!sheet) throw new Error('Could not read the first sheet of this Excel file.');
+    const rows = [];
+    dp.parseFromString(sheet, 'application/xml').querySelectorAll('sheetData > row').forEach((rw) => {
+      const row = [];
+      rw.querySelectorAll(':scope > c').forEach((c) => {
+        const t = c.getAttribute('t'), v = c.querySelector('v'); let val = '';
+        if (t === 's') val = v ? (ss[Number(v.textContent)] || '') : '';
+        else if (t === 'inlineStr') val = Array.from(c.querySelectorAll('t')).map((x) => x.textContent).join('');
+        else val = v ? v.textContent : '';
+        row[colIdx(c.getAttribute('r') || 'A1')] = String(val).trim();
+      });
+      for (let k = 0; k < row.length; k++) if (row[k] == null) row[k] = '';
+      rows.push(row);
+    });
+    return rows.filter((r) => r.some((x) => x !== ''));
+  }
+  async function readTable(file) {
+    const name = file.name.toLowerCase();
+    if (/\.(csv|txt)$/.test(name)) return parseCsv(await file.text());
+    if (/\.xlsx$/.test(name)) return readXlsx(await file.arrayBuffer());
+    if (/\.xls$/.test(name)) throw new Error('This is an old .xls file. In Excel choose Save As, then ".xlsx" or "CSV", and upload that.');
+    throw new Error('Please upload an Excel (.xlsx) or CSV file. PDF and Word files are not supported yet.');
+  }
+
+  // Turn the rows of the file into subjects and per-student marks, matched by roll number
+  function analyzeSheet(rows, studs) {
+    const head = rows[0].map((x) => String(x == null ? '' : x).trim());
+    let rc = head.findIndex((x) => /roll/i.test(x)); if (rc < 0) rc = 0;
+    const nc = head.findIndex((x, i) => i !== rc && /name/i.test(x));
+    const skip = /^(sr\.?\s*no\.?|sr\.?|s\.?\s*no\.?|no\.?|total|percent(age)?|%|rank|grade|result|remarks?|mobile|class|std|division|div)$/i;
+    const subs = [];
+    head.forEach((x, i) => {
+      if (i === rc || i === nc || !x || skip.test(x)) return;
+      const m = x.match(/^(.*?)\s*\((\d+(?:\.\d+)?)\)\s*$/);
+      subs.push({ col: i, name: (m ? m[1] : x).trim(), out: m ? m[2] : '' });
+    });
+    const byRoll = {}; studs.forEach((s) => { byRoll[normRoll(s.roll_no)] = s; });
+    const seen = {}, out = [];
+    rows.slice(1).forEach((r, k) => {
+      const line = k + 2, rollRaw = String(r[rc] == null ? '' : r[rc]).trim(); if (!rollRaw) return;
+      const key = normRoll(rollRaw), st = byRoll[key], cells = []; let err = null;
+      if (!st) err = 'Roll ' + rollRaw + ' is not in this class (line ' + line + ')';
+      else if (seen[key]) err = 'Roll ' + rollRaw + ' appears twice (line ' + line + ')';
+      seen[key] = true;
+      subs.forEach((sb) => {
+        const raw = String(r[sb.col] == null ? '' : r[sb.col]).trim();
+        if (raw === '') return cells.push({ v: null, ab: false });
+        if (/^(ab|a|abs|absent)$/i.test(raw)) return cells.push({ v: null, ab: true });
+        const n = Number(raw.replace(',', '.'));
+        if (!isFinite(n) || n < 0) { if (!err) err = 'Marks "' + raw + '" for ' + (st ? st.roll_no : rollRaw) + ' in ' + sb.name + ' (line ' + line + ') are not valid'; return cells.push({ v: null, ab: false }); }
+        cells.push({ v: Math.round(n * 100) / 100, ab: false });
+      });
+      out.push({ line, roll: rollRaw, st: err ? null : st, cells, err });
+    });
+    return { subs, rows: out };
+  }
+
+  // Totals, percent and rank for one exam (same rule as the database: equal totals share a rank)
+  function rankRows(studs, subs, marks) {
+    const per = {}; marks.forEach((m) => { (per[m.student_id] = per[m.student_id] || {})[m.subject] = m; });
+    const outOf = subs.reduce((a, s) => a + Number(s.out_of), 0);
+    const rows = studs.filter((s) => per[s.id]).map((s) => {
+      let tot = 0; subs.forEach((sb) => { const m = per[s.id][sb.subject]; if (m && !m.absent) tot += Number(m.marks || 0); });
+      return { s, per: per[s.id], tot: Math.round(tot * 100) / 100, pct: outOf ? Math.round(10000 * tot / outOf) / 100 : 0 };
+    });
+    rows.forEach((r) => { r.rank = 1 + rows.filter((x) => x.tot > r.tot).length; });
+    rows.sort((a, b) => a.rank - b.rank || String(a.s.roll_no).localeCompare(String(b.s.roll_no), undefined, { numeric: true }));
+    return { rows, outOf };
+  }
+  const cellText = (m, sb) => (!m ? '-' : m.absent ? 'AB' : nz(m.marks));
+
+  function resultsScreen() {
+    const p = state.profile, isDir = p.role === 'director';
+    const allowed = isDir || !state.teacher || !state.teacher.standards || !state.teacher.standards.length ? STDS : STDS.filter((s) => state.teacher.standards.includes(s));
+    const box = h('div', {}), bar = h('div', { class: 'row', style: 'margin-bottom:10px' });
+    function show(t, arg) {
+      state.resTab = t === 'exam' ? 'list' : t;
+      const act = t === 'upload' ? 'upload' : 'list';
+      bar.replaceChildren(...[['upload', 'Upload marks'], ['list', 'Class results']].map(([id, l]) => h('button', { class: 'btn ' + (act === id ? '' : 'line'), onclick: () => show(id) }, l)));
+      box.replaceChildren(t === 'upload' ? uploadView() : t === 'exam' ? examView(arg) : listView());
+      window.scrollTo(0, 0);
+    }
+    const stdSelect = (id) => h('select', { id }, h('option', { value: '' }, 'Select class'), allowed.map((s) => h('option', { value: s }, stdLabel(s))));
+    const loadStudents = (std) => SB.select('students?select=id,roll_no,full_name,standard&status=eq.active&standard=eq.' + std + '&order=roll_no.asc');
+
+    function uploadView() {
+      const std = stdSelect('rs_std');
+      const type = h('select', { id: 'rs_type' }, EXAM_TYPES.map((t) => h('option', { value: t }, t)));
+      const title = h('input', { id: 'rs_title', placeholder: 'e.g. Unit Test 1' });
+      const chapter = h('input', { id: 'rs_chapter', placeholder: 'Chapter name (for chapter tests)' }), chapBox = h('div', {}, field('Chapter', chapter));
+      const date = h('input', { id: 'rs_date', type: 'date', value: todayIso(), max: todayIso() });
+      const file = h('input', { id: 'rs_file', type: 'file', accept: '.xlsx,.csv,.txt' });
+      const msg = h('div', {}), prev = h('div', {});
+      let studs = [], raw = null, parsed = null, outInputs = [], skipBox = null;
+      const syncChap = () => { chapBox.hidden = type.value !== 'Chapter test'; }; syncChap(); type.addEventListener('change', syncChap);
+      const say = (kind, text) => msg.replaceChildren(text ? h('div', { class: 'msg ' + kind }, text) : '');
+
+      function draw() {
+        prev.replaceChildren(); if (!raw) return;
+        if (!std.value) return prev.append(h('div', { class: 'msg info' }, 'Select the class to check the roll numbers.'));
+        parsed = analyzeSheet(raw, studs); outInputs = [];
+        const good = parsed.rows.filter((r) => !r.err), bad = parsed.rows.filter((r) => r.err);
+        const sub = h('div', { class: 'grid' }, parsed.subs.map((sb, i) => {
+          const inp = h('input', { id: 'rs_out_' + i, inputmode: 'decimal', value: sb.out, placeholder: 'Out of' });
+          inp.addEventListener('input', () => { inp.value = inp.value.replace(/[^0-9.]/g, ''); }); outInputs.push(inp);
+          return field(sb.name + ': out of how many marks?', inp);
+        }));
+        skipBox = h('input', { type: 'checkbox', id: 'rs_skip' });
+        const save = h('button', { class: 'btn gold', id: 'rs_save', onclick: () => doSave(save) }, 'Save marks and make ranks');
+        prev.append(
+          h('div', { class: 'msg info' }, good.length + ' students matched. ' + parsed.subs.length + ' subjects found: ' + parsed.subs.map((x) => x.name).join(', ') + '.'),
+          parsed.subs.length ? sub : h('div', { class: 'msg err' }, 'No subject columns found. The first row must have the subject names.'),
+          bad.length ? h('div', { class: 'msg err' }, h('b', {}, bad.length + ' rows have a problem:'), h('ul', { style: 'margin:6px 0 0 18px;padding:0' }, bad.slice(0, 8).map((r) => h('li', {}, r.err)), bad.length > 8 ? h('li', {}, 'and ' + (bad.length - 8) + ' more') : null)) : null,
+          bad.length ? h('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--ink)' }, skipBox, 'Skip the rows with problems and save the rest') : null,
+          h('div', { style: 'margin-top:10px' }, save));
+      }
+      async function onFile() {
+        say('', ''); raw = null; prev.replaceChildren();
+        const f = file.files[0]; if (!f) return;
+        try { raw = await readTable(f); if (raw.length < 2) { raw = null; return say('err', 'The file has no marks. The first row should have the subject names and the next rows the students.'); } draw(); }
+        catch (e) { raw = null; say('err', errText(e)); }
+      }
+      file.addEventListener('change', onFile);
+      std.addEventListener('change', async () => {
+        studs = []; say('', '');
+        if (std.value) { try { studs = await loadStudents(std.value); } catch (e) { say('err', errText(e)); } }
+        draw();
+      });
+
+      async function doSave(btn) {
+        say('', '');
+        const fail = (t) => say('err', t);
+        if (!std.value) return fail('Please select the class.');
+        if (!title.value.trim()) return fail('Please enter the exam name, for example Unit Test 1.');
+        if (!date.value || date.value > todayIso()) return fail('Please choose a valid exam date, not in the future.');
+        if (!parsed) return fail('Please choose the marks file.');
+        const bad = parsed.rows.filter((r) => r.err), good = parsed.rows.filter((r) => !r.err);
+        if (bad.length && !(skipBox && skipBox.checked)) return fail('Some rows have problems (shown above). Fix the file and upload it again, or tick "Skip the rows with problems".');
+        const used = good.filter((r) => r.cells.some((c) => c.v != null || c.ab));
+        const subjects = parsed.subs.map((sb, i) => ({ name: sb.name, i, out: Number(outInputs[i].value) })).filter((x) => used.some((r) => r.cells[x.i].v != null || r.cells[x.i].ab));
+        if (!used.length || !subjects.length) return fail('No marks were found in the file.');
+        const names = subjects.map((x) => x.name.toLowerCase()); if (new Set(names).size !== names.length) return fail('Two subjects have the same name. Please rename one of them in the file.');
+        for (const sj of subjects) if (!(sj.out > 0)) return fail('Please enter the "Out of" marks for ' + sj.name + '.');
+        for (const r of used) for (const sj of subjects) { const c = r.cells[sj.i]; if (c.v != null && c.v > sj.out) return fail('Marks ' + nz(c.v) + ' for ' + r.st.roll_no + ' in ' + sj.name + ' are more than ' + nz(sj.out) + ' (line ' + r.line + ').'); }
+        btn.disabled = true; say('info', 'Saving...');
+        let examId = null;
+        try {
+          const same = await SB.select('exams?select=id&standard=eq.' + std.value + '&exam_date=eq.' + date.value + '&title=eq.' + encodeURIComponent(title.value.trim()));
+          if (same && same.length) { btn.disabled = false; return fail('An exam with this name and date already exists for this class. Delete it first or use a different name.'); }
+          const ex = await SB.insert('exams', [{ standard: std.value, exam_type: type.value, title: title.value.trim(), chapter: type.value === 'Chapter test' ? (chapter.value.trim() || null) : null, exam_date: date.value, created_by: SB.userId }]);
+          examId = ex[0].id;
+          await SB.insert('exam_subjects', subjects.map((sj) => ({ exam_id: examId, subject: sj.name, out_of: sj.out })));
+          const mrows = [];
+          used.forEach((r) => subjects.forEach((sj) => { const c = r.cells[sj.i]; if (c.v == null && !c.ab) return; mrows.push({ exam_id: examId, student_id: r.st.id, subject: sj.name, marks: c.ab ? null : c.v, absent: c.ab }); }));
+          for (let i = 0; i < mrows.length; i += 300) await SB.upsert('marks', mrows.slice(i, i + 300), 'exam_id,student_id,subject');
+          show('exam', ex[0]);
+        } catch (e) {
+          if (examId) { try { await SB.remove('exams?id=eq.' + examId); } catch (x) { /* nothing more to do */ } }
+          btn.disabled = false; fail('Marks were not saved. ' + errText(e));
+        }
+      }
+      const tpl = h('button', { class: 'btn line', id: 'rs_tpl', onclick: async () => {
+        if (!std.value) return say('err', 'Select the class first.');
+        const list = studs.length ? studs : await loadStudents(std.value);
+        downloadCsv('marks-template-' + (std.value === 'MSCIT' ? 'mscit' : 'std-' + std.value) + '.csv', ['Roll No', 'Name', 'Science 1 (25)', 'Science 2 (25)', 'Maths 1 (25)', 'Maths 2 (25)', 'English (25)'], list.map((s) => [s.roll_no, s.full_name, '', '', '', '', '']));
+      } }, 'Download blank sheet for this class');
+      return h('div', {},
+        h('div', { class: 'card' }, h('h3', {}, 'New exam'), h('div', { class: 'grid' }, field('Class', std), field('Exam type', type), field('Exam name', title), chapBox, field('Date', date)),
+          h('p', { style: 'color:var(--muted);margin:10px 0 6px' }, 'The Excel or CSV file needs a "Roll No" column (B01, G01...) and one column for each subject. Write AB for an absent student. Name and total columns are ignored. You can write the marks in the heading, like "Science 1 (25)".'),
+          tpl),
+        h('div', { class: 'card' }, h('h3', {}, 'Marks file'), file, msg, prev));
+    }
+
+    function listView() {
+      const std = stdSelect('rl_std'), box2 = h('div', { style: 'margin-top:8px' });
+      std.addEventListener('change', async () => {
+        box2.replaceChildren(); if (!std.value) return;
+        try {
+          const ex = await SB.select('exams?select=*&standard=eq.' + std.value + '&order=exam_date.desc,created_at.desc');
+          box2.replaceChildren(...(ex && ex.length ? ex.map((e) => h('button', { class: 'pick', onclick: () => show('exam', e) }, h('b', {}, e.title), '  ', h('span', { style: 'color:var(--muted)' }, e.exam_type + '  |  ' + fmtDay(e.exam_date) + (e.chapter ? '  |  ' + e.chapter : '')))) : [h('div', { class: 'msg info' }, 'No exams for this class yet.')]));
+        } catch (e) { box2.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+      });
+      return h('div', {}, h('div', { style: 'max-width:260px' }, std), box2);
+    }
+
+    function examView(ex) {
+      const out = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+      (async () => {
+        try {
+          const [subs, marks, studs] = await Promise.all([SB.select('exam_subjects?select=subject,out_of&exam_id=eq.' + ex.id + '&order=subject.asc'), SB.select('marks?select=student_id,subject,marks,absent&exam_id=eq.' + ex.id), loadStudents(ex.standard)]);
+          let contacts = {}; try { (await SB.select('student_contacts?select=student_id,mobile,parent_mobile,parent_name') || []).forEach((c) => { contacts[c.student_id] = c; }); } catch (e) { contacts = {}; }
+          draw(subs || [], marks || [], studs || [], contacts);
+        } catch (e) { out.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+      })();
+      function draw(subs, marks, studs, contacts) {
+        const R = rankRows(studs, subs, marks), rows = R.rows, n = rows.length;
+        const head = ['Rank', 'Roll', 'Name'].concat(subs.map((s) => s.subject + ' (' + nz(s.out_of) + ')'), ['Total (' + nz(R.outOf) + ')', 'Percent']);
+        const report = h('div', { id: 'res_report' }, h('h3', {}, ex.title + ': ' + stdLabel(ex.standard)), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, ex.exam_type + (ex.chapter ? ', ' + ex.chapter : '') + ', ' + fmtDay(ex.exam_date) + '. ' + n + ' students.'),
+          h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, head.map((x) => h('th', {}, x)))),
+            h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, h('b', {}, String(r.rank)), r.rank === 1 ? h('span', { class: 'top-badge' }, 'Topper') : null), h('td', {}, r.s.roll_no), h('td', {}, r.s.full_name), subs.map((sb) => h('td', {}, cellText(r.per[sb.subject], sb))), h('td', {}, h('b', {}, nz(r.tot))), h('td', {}, nz(r.pct) + '%')))))));
+        const csv = () => downloadCsv('result-' + (ex.standard === 'MSCIT' ? 'mscit' : 'std-' + ex.standard) + '-' + ex.title.replace(/[^A-Za-z0-9]+/g, '-') + '.csv', head, rows.map((r) => [r.rank, r.s.roll_no, r.s.full_name].concat(subs.map((sb) => cellText(r.per[sb.subject], sb)), [r.tot, r.pct])));
+        const msgFor = (r) => {
+          const c = contacts[r.s.id]; if (!c) return null; const num = c.parent_mobile || c.mobile; if (!num) return null;
+          const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', ' + r.s.full_name + ' (' + stdLabel(ex.standard) + ') याचा "' + ex.title + '" (' + fmtDay(ex.exam_date) + ') चा निकाल:\n' + subs.map((sb) => sb.subject + ': ' + cellText(r.per[sb.subject], sb) + '/' + nz(sb.out_of)).join('\n') + '\nएकूण: ' + nz(r.tot) + '/' + nz(R.outOf) + '\nटक्केवारी: ' + nz(r.pct) + '%\nवर्गात क्रमांक: ' + r.rank + ' (एकूण ' + n + ' विद्यार्थी)\n- संस्कृती क्लासेस, सोमठाणे';
+          return 'https://wa.me/91' + num + '?text=' + encodeURIComponent(t);
+        };
+        const sendable = rows.filter((r) => msgFor(r));
+        const plain = 'Sanskruti Classes: ' + ex.title + ', ' + stdLabel(ex.standard) + ', ' + fmtDay(ex.exam_date) + '\n' + rows.map((r) => r.rank + '. ' + r.s.roll_no + ' ' + r.s.full_name + ': ' + nz(r.tot) + '/' + nz(R.outOf) + ' (' + nz(r.pct) + '%)').join('\n');
+        const copied = h('span', { style: 'color:var(--ok);margin-left:8px' });
+        const del = h('div', { style: 'margin-top:12px' });
+        const askDel = () => del.replaceChildren(h('div', { class: 'msg err' }, 'Delete this exam and all its marks?'), h('div', { class: 'row' }, h('button', { class: 'btn red', id: 'res_del_yes', onclick: async () => { try { await SB.remove('exams?id=eq.' + ex.id); show('list'); } catch (e) { del.replaceChildren(h('div', { class: 'msg err' }, errText(e))); } } }, 'Yes, delete'), h('button', { class: 'btn line', onclick: () => del.replaceChildren(h('button', { class: 'btn line', onclick: askDel }, 'Delete this exam')) }, 'No')));
+        if (isDir) del.append(h('button', { class: 'btn line', id: 'res_del', onclick: askDel }, 'Delete this exam'));
+        out.replaceChildren(
+          h('div', { class: 'row', style: 'margin-bottom:10px' }, h('button', { class: 'btn line', onclick: () => show('list') }, 'Back')),
+          h('div', { class: 'card' }, report, h('div', { class: 'row', style: 'margin-top:10px' },
+            h('button', { class: 'btn', id: 'res_csv', onclick: csv }, 'Download Excel (CSV)'), h('button', { class: 'btn line', onclick: () => printNode(report, true) }, 'Print or save as PDF'),
+            h('button', { class: 'btn line', id: 'res_copy', onclick: async () => { try { await navigator.clipboard.writeText(plain); copied.textContent = 'Copied. You can paste it in WhatsApp.'; } catch (e) { copied.textContent = 'Could not copy. Please select the table instead.'; } } }, 'Copy result list'), copied)),
+          sendable.length ? h('div', { class: 'card' }, h('h3', {}, 'Send result to parents'), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'Each button opens WhatsApp with a ready Marathi message that has the marks, percent and rank of that student. You press Send yourself.'),
+            h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('tbody', {}, sendable.map((r) => h('tr', {}, h('td', {}, r.s.roll_no + '  ' + r.s.full_name), h('td', {}, nz(r.pct) + '%, rank ' + r.rank), h('td', {}, h('a', { class: 'btn line', href: msgFor(r), target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:6px 10px' }, 'Send')))))))) : null,
+          del);
+      }
+      return out;
+    }
+    setTimeout(() => show(state.resTab === 'list' ? 'list' : 'upload'), 0);
+    return h('div', {}, h('h2', {}, 'Results'), bar, box);
+  }
+
+  // Student: own results with percent and rank
+  function myResultsScreen() {
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    SB.rpc('my_results').then((rows) => {
+      rows = rows || [];
+      if (!rows.length) return box.replaceChildren(h('div', { class: 'msg info' }, 'No results yet.'));
+      const order = [], by = {};
+      rows.forEach((r) => { if (!by[r.exam_id]) { by[r.exam_id] = { r, items: [] }; order.push(r.exam_id); } by[r.exam_id].items.push(r); });
+      box.replaceChildren(...order.map((id) => {
+        const { r, items } = by[id];
+        return h('div', { class: 'card' }, h('h3', {}, r.title), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, r.exam_type + (r.chapter ? ', ' + r.chapter : '') + ', ' + fmtDay(r.exam_date)),
+          h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('tbody', {}, items.map((it) => h('tr', {}, h('td', {}, it.subject), h('td', { style: 'text-align:right' }, (it.absent ? 'AB' : nz(it.marks)) + ' / ' + nz(it.out_of))))))),
+          h('div', { class: 'row', style: 'margin-top:10px;gap:18px' }, h('div', {}, h('small', {}, 'Total'), h('div', {}, h('b', {}, nz(r.total) + ' / ' + nz(r.total_out_of)))), h('div', {}, h('small', {}, 'Percent'), h('div', {}, h('b', {}, nz(r.percent) + '%'))), h('div', {}, h('small', {}, 'Rank'), h('div', {}, h('b', {}, r.rank + ' of ' + r.class_size)))));
+      }));
+    }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    return h('div', {}, h('h2', {}, 'My results'), box);
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -577,10 +880,11 @@
     const p = state.profile; if (!p) return loginScreen();
     if (p.must_change_password) return shell(changePasswordScreen(true), null);
     const canAtt = p.role === 'director' || (p.role === 'teacher' && state.teacher && (state.teacher.perms || []).includes('attendance') && (state.teacher.perms || []).includes('view_students'));
-    const nav = p.role === 'director' ? [['home', 'Home'], ['admission', 'Admission'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, ['profile', 'Profile']].filter(Boolean)
-      : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['profile', 'Profile']];
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, profile: profileScreen };
+    const canRes = p.role === 'teacher' && state.teacher && (state.teacher.perms || []).includes('marks') && (state.teacher.perms || []).includes('view_students');
+    const nav = p.role === 'director' ? [['home', 'Home'], ['admission', 'Admission'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results'], ['profile', 'Profile']]
+      : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null, ['profile', 'Profile']].filter(Boolean)
+      : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results'], ['profile', 'Profile']];
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
