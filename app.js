@@ -34,6 +34,12 @@
   const digits = (el, n) => el.addEventListener('input', () => { el.value = el.value.replace(/\D/g, '').slice(0, n); });
   const errText = (e) => (e && e.message ? e.message : 'Something went wrong. Please try again.');
   function field(label, input) { return h('div', {}, h('label', {}, label), input); }
+  // a "Show password" tick box that reveals or hides the password boxes it is given
+  function showToggle(...inputs) {
+    const box = h('input', { type: 'checkbox', style: 'width:auto;margin-right:8px' });
+    box.addEventListener('change', () => inputs.forEach((i) => { i.type = box.checked ? 'text' : 'password'; }));
+    return h('label', { class: 'check', style: 'margin-top:8px;display:flex;align-items:center;color:var(--ink)' }, box, 'Show password');
+  }
 
   const state = { profile: null, teacher: null, tab: 'home', loginTab: 'student' };
 
@@ -78,7 +84,7 @@
       h('div', { class: 'card' },
         h('div', { class: 'tabs' }, h('button', { class: isStudent ? 'on' : '', onclick: () => { state.loginTab = 'student'; loginScreen(); } }, 'Student / Parent'), h('button', { class: isStudent ? '' : 'on', onclick: () => { state.loginTab = 'staff'; loginScreen(); } }, 'Teacher / Director')),
         isStudent ? [field('Class', std), field('Roll number', roll)] : null,
-        field('Mobile number', mobile), field('Password', pass), msg, go,
+        field('Mobile number', mobile), field('Password', pass), showToggle(pass), msg, go,
         isStudent ? h('p', { style: 'font-size:12px;color:var(--muted);margin:12px 0 0' }, 'First time? Your password is your first name (small letters) followed by your date of birth as ddmmyyyy, for example rohan15052012. You will be asked to change it. Forgot it? Ask Sanskruti Classes to reset it.') : null)));
   }
 
@@ -96,7 +102,7 @@
     });
     return h('div', { class: 'card', style: 'max-width:430px;margin:0 auto' }, h('h2', {}, forced ? 'Set your own password' : 'Change password'),
       forced ? h('div', { class: 'msg info' }, 'For safety, please choose a new password before you continue.') : null,
-      field('New password (8 or more characters)', a), field('Type it again', b), msg, h('div', { style: 'margin-top:12px' }, btn));
+      field('New password (8 or more characters)', a), field('Type it again', b), showToggle(a, b), msg, h('div', { style: 'margin-top:12px' }, btn));
   }
 
   // ---- admission form (Director) ----
