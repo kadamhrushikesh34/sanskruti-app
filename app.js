@@ -1802,6 +1802,92 @@ body.viewing{overflow:hidden}
     return root;
   }
 
+  // ---- Teachers: only the Director adds teachers and decides what each one may do ----
+  const T_PERMS = [['attendance', 'Take attendance'], ['marks', 'Enter marks and see results'], ['messages', 'See parent mobile numbers and send messages'], ['material', 'Study material and Test Series']];
+  function teachersScreen() {
+    const body = h('div', {});
+    let tab = 'list', notice = null, editing = null, resetting = null;
+    const note = () => (notice ? h('div', { class: 'msg ' + (notice.ok ? 'ok' : 'err') }, notice.text) : null);
+    function tabs() {
+      return h('div', { class: 'tabs' }, [['list', 'All teachers'], ['add', 'Add teacher']].map(([id, l]) => h('button', { class: 'tab' + (tab === id ? ' on' : ''), onclick: () => { tab = id; notice = null; editing = null; resetting = null; draw(); } }, l)));
+    }
+    function permBoxes(cur) {
+      return T_PERMS.map(([k, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: cur.includes(k) ? true : null }), l));
+    }
+    function stdBoxes(cur) {
+      return STDS.map((s) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: s, checked: cur.includes(s) ? true : null }), stdLabel(s)));
+    }
+    const ticked = (el) => [...el.querySelectorAll('input[type=checkbox]')].filter((c) => c.checked).map((c) => c.value);
+    function draw() { body.replaceChildren(tabs(), note(), tab === 'add' ? addForm() : listView()); }
+
+    function addForm() {
+      const name = h('input', { id: 'tc_name', placeholder: 'Full name' });
+      const mob = h('input', { id: 'tc_mob', inputmode: 'numeric', maxlength: '10', placeholder: '10 digit mobile number' });
+      mob.addEventListener('input', () => { mob.value = mob.value.replace(/[^0-9]/g, '').slice(0, 10); });
+      const subj = h('input', { id: 'tc_subj', placeholder: 'For your reference, for example Maths' });
+      const perms = h('div', { class: 'checks' }, permBoxes([])), stds = h('div', { class: 'checks' }, stdBoxes([]));
+      const msg = h('div', {});
+      const save = h('button', { class: 'btn gold', onclick: async () => {
+        msg.replaceChildren();
+        const n = name.value.trim(), m = mob.value.trim();
+        if (!n) return msg.append(h('div', { class: 'msg err' }, 'Please enter the name.'));
+        if (!/^[0-9]{10}$/.test(m)) return msg.append(h('div', { class: 'msg err' }, 'The mobile number must be exactly 10 digits.'));
+        const pr = ticked(perms);
+        save.disabled = true;
+        try {
+          const r = await SB.action({ action: 'create_teacher', teacher: { full_name: n, mobile: m, subjects: subj.value.trim() || null, perms: ['view_students'].concat(pr), standards: ticked(stds) } });
+          notice = { ok: true, text: n + ' is added. Login mobile: ' + m + '. First password: ' + (r && r.temp_password) + '. Tell the teacher to log in and set their own password.' };
+          tab = 'list'; draw();
+        } catch (e) { save.disabled = false; msg.append(h('div', { class: 'msg err' }, errText(e))); }
+      } }, 'Add teacher');
+      return h('div', {}, field('Name', name), field('Mobile number (this is the login)', mob), field('Subject', subj),
+        h('h3', {}, 'What may this teacher do?'), perms, h('p', { style: 'color:var(--muted);margin:6px 0' }, 'The teacher also sees the student list of the classes below. Fees and Aadhaar are never shown to a teacher.'),
+        h('h3', {}, 'Which classes?'), stds, h('p', { style: 'color:var(--muted);margin:6px 0' }, 'If you tick no class, the teacher gets all classes.'), msg, save);
+    }
+
+    function listView() {
+      const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading teachers...'));
+      SB.select('teachers?select=profile_id,mobile,subjects,perms,standards,profiles(full_name,active)&order=mobile.asc').then((rows) => {
+        rows = rows || [];
+        if (!rows.length) return box.replaceChildren(h('div', { class: 'msg info' }, 'No teacher is added yet. Use "Add teacher".'));
+        box.replaceChildren(...rows.map((t) => teacherCard(t)));
+      }).catch((e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+      return box;
+    }
+
+    function teacherCard(t) {
+      const pf = t.profiles || {}, id = t.profile_id, active = pf.active !== false;
+      const stdText = (t.standards || []).length ? t.standards.map(stdLabel).join(', ') : 'All classes';
+      const permText = T_PERMS.filter(([k]) => (t.perms || []).includes(k)).map(([, l]) => l);
+      const card = h('div', { class: 'pick', style: 'display:block;margin:8px 0' });
+      function view() {
+        card.replaceChildren(
+          h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, pf.full_name || ''), h('span', { class: 'pill' + (active ? '' : ' bad') }, active ? 'active' : 'stopped')),
+          h('div', { style: 'color:var(--muted)' }, t.mobile + (t.subjects ? ' · ' + t.subjects : '')),
+          h('div', {}, 'Classes: ' + stdText), h('div', {}, 'Can: ' + (permText.length ? permText.join('; ') : 'view the student list only')),
+          h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' },
+            h('button', { class: 'btn line', onclick: () => { editing = id; resetting = null; edit(); } }, 'Change access'),
+            resetting === id
+              ? h('span', { class: 'row' }, h('button', { class: 'btn gold', onclick: async () => { try { const r = await SB.action({ action: 'reset_teacher_password', teacher_id: id }); resetting = null; notice = { ok: true, text: 'New password for ' + pf.full_name + ': ' + r.temp_password + '. The teacher sets their own at the next login.' }; draw(); } catch (e) { notice = { ok: false, text: errText(e) }; draw(); } } }, 'Yes, reset'), h('button', { class: 'btn line', onclick: () => { resetting = null; view(); } }, 'No'))
+              : h('button', { class: 'btn line', onclick: () => { resetting = id; view(); } }, 'Reset password'),
+            h('button', { class: 'btn ' + (active ? 'red' : 'line'), onclick: async () => { try { await SB.update('profiles?id=eq.' + id, { active: !active }); pf.active = !active; notice = { ok: true, text: pf.full_name + (active ? ' is stopped. The login no longer works.' : ' is active again.') }; draw(); } catch (e) { notice = { ok: false, text: errText(e) }; draw(); } } }, active ? 'Stop login' : 'Start login')));
+      }
+      function edit() {
+        const perms = h('div', { class: 'checks' }, permBoxes(t.perms || [])), stds = h('div', { class: 'checks' }, stdBoxes(t.standards || []));
+        const m = h('div', {});
+        card.replaceChildren(h('b', {}, 'Access for ' + (pf.full_name || '')), perms, h('b', {}, 'Classes (none ticked = all classes)'), stds, m,
+          h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: async () => {
+            const np = ['view_students'].concat(ticked(perms)), ns = ticked(stds);
+            try { await SB.update('teachers?profile_id=eq.' + id, { perms: np, standards: ns }); t.perms = np; t.standards = ns; notice = { ok: true, text: 'Access saved for ' + pf.full_name + '. It works the next time the teacher opens the app.' }; editing = null; draw(); } catch (e) { m.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+          } }, 'Save'), h('button', { class: 'btn line', onclick: () => { editing = null; view(); } }, 'Cancel')));
+      }
+      view();
+      return card;
+    }
+    draw();
+    return h('div', {}, h('h2', {}, 'Teachers'), body);
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -1826,12 +1912,12 @@ body.viewing{overflow:hidden}
     const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
-    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['profile', 'Profile']]
+    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['teachers', 'Teachers'], ['profile', 'Profile']]
       : p.role === 'teacher' ? [['profile', 'Profile']]
       : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
