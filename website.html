@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sanskruti Classes, Somthane</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{--navy:#1f2a5c;--gold:#c8963e;--bg:#f6f7fb;--card:#fff;--ink:#1c1c28;--mut:#5b5f73;--line:#dcdfe9;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12141f;--card:#1b1e2d;--ink:#eceef6;--mut:#a3a8bd;--line:#33384d;--navy:#2a377a}}
+:root[data-theme="dark"]{--bg:#12141f;--card:#1b1e2d;--ink:#eceef6;--mut:#a3a8bd;--line:#33384d;--navy:#2a377a}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px);scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--navy);color:#fff}
+header img{height:44px;border-radius:8px;background:#fff}header b{font-size:1.1rem;display:block;line-height:1.1}header small{opacity:.85}
+header a.call{margin-left:auto;background:var(--gold);color:#1c1c28;padding:9px 14px;border-radius:999px;font-weight:700;text-decoration:none}
+.hero{background:linear-gradient(135deg,#1f2a5c,#2f3f8f);color:#fff;padding:36px 16px 40px;text-align:center}
+.hero h1{margin:0 0 8px;font-size:1.7rem;line-height:1.2}.hero p{margin:0 auto 18px;max-width:560px;opacity:.92}
+.btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.btn{display:inline-block;padding:12px 18px;border-radius:12px;font-weight:700;text-decoration:none;color:#fff;background:#25a244;border:0;font:inherit;font-weight:700}
+.btn.gold{background:var(--gold);color:#1c1c28}.btn.off{background:#ffffff26;border:1px dashed #ffffff88}
+main{max-width:900px;margin:0 auto;padding:8px 16px 40px}
+section{margin:26px 0}h2{margin:0 0 12px;font-size:1.3rem;color:var(--navy)}
+@media(prefers-color-scheme:dark){h2{color:#c9d1ff}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.tabs button{padding:9px 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:inherit;font:inherit}
+.tabs .on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.tp{display:grid;gap:8px}.tpc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pc{font-weight:800;color:var(--gold)}.mut{color:var(--mut);font-size:.9rem}
+footer{background:var(--navy);color:#fff;text-align:center;padding:18px 16px;font-size:.9rem}footer a{color:#fff}
+a{color:inherit}
+
+/* laptop layout */
+main{max-width:1120px}
+#offer{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+#inq input,#inq select{font:inherit;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px;width:100%}
+#inq input:focus-visible,#inq select:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+
+/* v2 layout: nav, split hero with inquiry card, floating WhatsApp */
+header{padding:0}header .hin{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:10px 16px;width:100%}
+.brand b{font-size:1.1rem;display:block;line-height:1.1}.brand small{opacity:.85}
+nav{display:flex;gap:4px;margin-left:auto}nav a{color:#fff;text-decoration:none;padding:8px 12px;border-radius:8px;font-weight:600;font-size:.95rem}nav a:hover,nav a:focus-visible{background:#ffffff22}
+header a.call{margin-left:0}#menuBtn{display:none;background:transparent;border:1px solid #ffffff66;color:#fff;border-radius:10px;padding:8px;min-height:44px;min-width:44px;cursor:pointer}
+.hero{background:linear-gradient(135deg,#171f4a 0%,#243073 60%,#2f3f8f 100%);color:#fff;padding:40px 16px 48px;text-align:left}
+.hin2{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:1.15fr .85fr;gap:36px;align-items:center}
+.hl{min-width:0}.eyebrow{display:inline-block;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#f0d49a;font-weight:700}
+.hero h1{font-size:2.9rem;line-height:1.1;margin:10px 0 14px;text-wrap:balance}.hero h1 .gd{color:var(--gold)}
+.hero p{margin:0 0 20px;max-width:560px;font-size:1.05rem;opacity:.93}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.chips span{border:1px solid #ffffff55;border-radius:999px;padding:6px 14px;font-size:.88rem}
+.fcard{background:var(--card);color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 12px 40px #0006;min-width:0}
+.fh{background:var(--gold);color:#1c1c28;font-weight:800;font-size:1.2rem;text-align:center;padding:16px 14px;text-wrap:balance}
+.fb{padding:14px 18px 18px}
+#inq{display:block}#inq label{margin-bottom:10px}
+.r2c{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fwa{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;background:#25a244;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px #0005;z-index:20}
+section[id]{scroll-margin-top:84px}
+@media(max-width:900px){.hin2{grid-template-columns:1fr;gap:24px}.hero h1{font-size:2.1rem}nav{display:none;position:absolute;left:0;right:0;top:100%;background:var(--navy);flex-direction:column;padding:8px 16px 14px;margin:0;border-top:1px solid #ffffff22}nav.open{display:flex}header a.call{margin-left:auto}#menuBtn{display:inline-flex;align-items:center;justify-content:center}header{position:sticky}.r2c{grid-template-columns:1fr}}
+
+/* Design B: green and white */
+:root{--bg:#fff;--card:#fff;--ink:#10281c;--mut:#365a47;--line:#cfe6d8;--navy:#0b3b24;--gold:#0f6b3f;--on:#fff;--deep:#0b3b24;--tint:#eaf5ee}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0c1711;--card:#12241a;--ink:#e4f1e9;--mut:#a3c4b1;--line:#27402f;--navy:#0a2a1a;--gold:#4fcf8a;--on:#062312;--deep:#d6f2e1;--tint:#12241a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0c1711;--card:#12241a;--ink:#e4f1e9;--mut:#a3c4b1;--line:#27402f;--navy:#0a2a1a;--gold:#4fcf8a;--on:#062312;--deep:#d6f2e1;--tint:#12241a;color-scheme:dark}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+h1,h2,h3,.brand b,.fh{font-family:"Space Grotesk",Inter,system-ui,sans-serif}
+h2{font-size:2rem;color:var(--deep);margin:0 0 18px}
+header{background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line)}
+header img{height:52px;width:52px;border-radius:50%;object-fit:cover}
+.brand b{font-size:1.2rem;letter-spacing:.05em;text-transform:uppercase;color:var(--gold)}.brand small{color:var(--mut);opacity:1}
+nav a{color:var(--ink)}nav a:hover,nav a:focus-visible{background:var(--tint)}
+header a.call{background:var(--gold);color:var(--on)}
+#menuBtn{border:1px solid var(--line);color:var(--ink)}
+.btn{background:var(--gold);color:var(--on);border-radius:999px;padding:13px 26px;border:1.5px solid var(--gold)}
+.btn.gold{background:var(--card);color:var(--gold);border:1.5px solid var(--gold)}
+.hero{background:linear-gradient(to bottom,var(--tint) calc(100% - 90px),var(--bg) calc(100% - 90px));color:var(--ink);padding:64px 16px 0;text-align:center}
+.hin2{display:block;max-width:1240px}.hl{max-width:900px;margin:0 auto}
+.eyebrow{background:var(--bg);border:1px solid var(--line);color:var(--gold);padding:8px 18px;border-radius:999px;font-size:.85rem;letter-spacing:.02em;text-transform:none;font-weight:600}
+.hero h1{font-size:clamp(2.3rem,5.4vw,4.4rem);line-height:1.04;margin:22px auto 0;color:var(--deep)}.hero h1 .gd{color:var(--gold)}
+.hero p{margin:20px auto 0;max-width:640px;font-size:1.15rem;color:var(--mut);opacity:1}
+#heroBtns{justify-content:center;margin-top:24px}
+.fcard{max-width:1040px;margin:44px auto 0;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 44px rgba(15,107,63,.16);text-align:left;overflow:visible}
+.fh{background:transparent;color:var(--deep);text-align:left;font-size:1.5rem;padding:28px 32px 0}
+.fb{padding:16px 32px 30px}
+#inq input,#inq select{border:1px solid var(--line);border-radius:8px;padding:13px 14px}
+#inq label{color:var(--ink)}
+main{max-width:1240px;padding:8px 16px 48px}
+section{margin:56px 0}#results{margin-top:56px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+#offer{grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+#offer .card{background:var(--tint);border:0;padding:28px}#offer .card b{font-size:1.35rem;color:var(--deep);font-family:"Space Grotesk",Inter,sans-serif}#offer .card p{color:var(--mut);line-height:1.6}
+.tabs button{border-radius:999px}.tabs .on{background:var(--gold);color:var(--on);border-color:var(--gold)}
+.pc{color:var(--gold)}
+#bannerSec img{border:1px solid var(--line)}
+.fwa{background:#25a244}
+footer{background:#0b3b24;color:#cfe6d8;text-align:left;padding:44px 16px 22px}footer a{color:#fff}
+.fin{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px}
+.fin b{display:block;color:#9ee0b9;letter-spacing:.12em;font-size:.8rem;margin-bottom:6px}.fin .fb1{font-size:1.25rem;color:#fff;letter-spacing:.05em;font-family:"Space Grotesk",Inter,sans-serif}.fin p{margin:0;line-height:1.7}
+.copy{max-width:1240px;margin:28px auto 0;border-top:1px solid #ffffff22;padding-top:16px;font-size:.85rem}
+.dir{display:flex;flex-wrap:wrap;gap:32px;align-items:center;padding:28px}.dir img{width:240px;max-width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:16px}.dir>div{flex:1 1 300px;min-width:0}.dir .dn{display:block;font-size:1.8rem;font-family:"Space Grotesk",Inter,sans-serif;color:var(--deep)}.dir p{line-height:1.6;color:var(--mut);max-width:560px}.dir p a{font-weight:600;color:var(--gold)}
+@media(min-width:901px){#inq{display:grid;grid-template-columns:1.1fr 2fr 1.1fr;gap:14px 16px;align-items:end}#inq label{margin:0}#inq>label:nth-of-type(3){grid-column:1/-1}#inq>.btns,#inq>p,#inq>div:last-child{grid-column:1/-1}}
+#inq p:empty,#inq div:empty{display:none}
+@media(max-width:900px){nav{background:var(--bg);border-top:1px solid var(--line)}.hero{padding-top:40px}.fh{padding:22px 18px 0;font-size:1.25rem}.fb{padding:12px 18px 22px}h2{font-size:1.6rem}}
+dialog#pd{border:0;border-radius:16px;max-width:560px;width:calc(100% - 32px);padding:16px;background:var(--card);color:var(--ink);max-height:92vh}dialog#pd::backdrop{background:#0008}
+.pcard{display:flex;flex-direction:column;gap:6px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;cursor:pointer;font:inherit;color:inherit}.pcard img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:var(--tint)}
+.pcard .pp{font-weight:800;font-size:1.15rem}.pcard s,.old{color:var(--mut)}.off{color:var(--gold);font-weight:700}
+.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;border-radius:12px}.car>div{flex:0 0 100%;min-width:0;scroll-snap-align:center;text-align:center}.car img{max-width:100%;max-height:60vh;object-fit:contain;border-radius:10px}
+.hp{position:absolute;left:-9999px}
+#shop{grid-template-columns:repeat(auto-fill,minmax(200px,230px));justify-content:start}#bannerSec img{max-height:75vh;object-fit:contain;background:var(--tint)}
+</style></head>
+<body>
+<header><div class="hin"><img alt="Sanskruti Classes logo" src="logo.png"><div class="brand"><b>Sanskruti Classes</b><small>Somthane</small></div>
+<nav id="nav"><a href="#top">Home</a><a href="#results">Results</a><a href="#courses">Courses</a><a href="#books" id="navBooks" hidden>Books</a><a href="#batches">Batches</a><a href="#about">About us</a><a href="#reviews-sec">Reviews</a><a href="#contact-sec">Contact</a></nav>
+<a class="call" id="hcall" href="tel:9623215466">Call</a><button id="menuBtn" aria-label="Menu" aria-expanded="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></header>
+<div class="hero" id="top"><div class="hin2"><div class="hl"><span class="eyebrow">Std 5 to 10 &nbsp;|&nbsp; MS-CIT &nbsp;|&nbsp; Somthane, Sinnar</span><h1>Moto to Give <span class="gd">Best Education</span></h1><p>Quality coaching for Standard 5 to 10 (Science, Maths, English) and the MS-CIT computer course, with experienced teachers.</p><div class="btns" id="heroBtns"></div></div>
+<div class="fcard"><div class="fh">Free Counselling and Admission Inquiry</div><div class="fb" id="inq"></div></div></div></div>
+<main>
+<section id="results"><h2>Students who made us proud</h2><div id="bannerSec"></div></section>
+<section id="about"><h2>Welcome to Sanskruti Classes!</h2><div class="card"><div class="tabs" id="lang"></div><div id="welcome"></div></div></section>
+<section id="courses"><h2>What we offer</h2><div class="grid" id="offer"></div></section>
+<section id="batches"><h2>Batch timings</h2><div class="card"><p><b>Std 5 to 10:</b> Evening 4:00 PM to 7:00 PM</p><p><b>MS-CIT:</b> Morning 7:00 AM to 7:00 PM</p></div></section>
+
+<section id="books" hidden><h2>Books and Test Series</h2><div class="grid" id="shop"></div></section>
+
+<section id="reviews-sec"><h2>What our students and parents say</h2><div id="reviews"></div></section>
+<section id="director"><h2>Our director</h2><div class="card dir"><img src="director.jpg" alt="Mr. Rushi Kadam Sir, Director of Sanskruti Classes"><div><b class="dn">Mr. Rushi Kadam Sir</b><span class="mut">M.Sc. Chemistry</span><p>At Sanskruti Classes we build strong concepts and confidence in every student, from Std 5 up to the board exam in Std 10.</p><p><a href="tel:9623215466">9623215466</a> / <a href="tel:9579401530">9579401530</a></p></div></div></section>
+<section id="contact-sec"><h2>Connect with us</h2><div class="card"><p>At.Post Somthane, Tal. Sinnar, Dist. Nashik - 422103</p><div class="btns" style="justify-content:flex-start" id="contact"></div></div></section>
+</main>
+<dialog id="pd"></dialog>
+<a class="fwa" id="fwa" href="https://wa.me/919623215466" target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp"><svg width="30" height="30" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.2-4.6-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.8 0-1.4.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2 1.1 1 2 1.3 2.3 1.4.3.1.5.1.6-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.8-.1 1.3z"/></svg></a>
+
+<footer><div class="fin"><div><b class="fb1">SANSKRUTI CLASSES</b><p>At.Post Somthane, Tal. Sinnar,<br>Dist. Nashik 422103</p></div><div><b>CALL</b><p><a href="tel:9623215466">9623215466</a><br><a href="tel:9579401530">9579401530</a></p></div><div><b>BATCHES</b><p>Std 5 to 10: 4:00 PM to 7:00 PM<br>MS-CIT: 7:00 AM to 7:00 PM</p></div></div><div class="copy">&copy; Sanskruti Classes, Somthane. All rights reserved.</div></footer>
+<script>
+const LIVE={url:'https://mouuitrsmhlaecjvmorb.supabase.co',key:'sb_publishable_6Fg3NqXujV_9sAS-7utSLA_0hGb3Co-'};
+const SITE={
+  phones:['9623215466','9579401530'],whatsapp:'919623215466',
+  maps:'https://www.google.com/maps/search/?api=1&query=Somthane%2C%20Sinnar%2C%20Nashik',
+  appLink:'',
+  social:{instagram:'',facebook:'',youtube:'',whatsapp_group:''},
+  banners:[],   /* banner picture links or data addresses, shown as a swipe carousel */
+  reviews:[],   /* each: {name:'',info:'',text:''} */
+  toppers:{'2024':[],'2025':[],'2026':[]}   /* each: {name:'',percent:'',science:'',maths:''} */
+};
+const WEL={mr:['संस्कृती क्लासेसमध्ये विद्यार्थ्यांना गुणवत्तापूर्ण शिक्षण, अनुभवी शिक्षकांचे मार्गदर्शन आणि उत्कृष्ट निकालांसाठी योग्य शैक्षणिक वातावरण दिले जाते. इयत्ता ५ वी ते १० वीच्या विद्यार्थ्यांसाठी संकल्पना स्पष्ट करून घेण्यावर आणि प्रत्येक विद्यार्थ्याच्या सर्वांगीण प्रगतीवर आमचा विशेष भर असतो.','Our Motto \u2013 \u201cMoto to Give Best Education\u201d','आमचे ध्येय म्हणजे प्रत्येक विद्यार्थ्याला यशस्वी भविष्यासाठी सक्षम बनवणे!'],
+ en:['At Sanskruti Classes, we are committed to providing quality education, excellent guidance, and a positive learning environment. We focus on building strong concepts, improving academic performance, and developing confidence in every student.','We provide dedicated coaching for students from Standard 5th to 10th, with experienced teachers and student-focused learning methods.','Our Motto \u2013 \u201cMoto to Give Best Education\u201d','Our mission is to empower every student with knowledge, confidence, and the skills needed for a successful future!']};
+const $=s=>document.querySelector(s);
+function h(tag,a={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(a)){if(k==='on')for(const[ev,f]of Object.entries(v))e.addEventListener(ev,f);else if(k==='class')e.className=v;else e.setAttribute(k,v)}for(const c of kids.flat())e.append(c instanceof Node?c:document.createTextNode(c??''));return e}
+let lang='mr',year='2026';
+function drawLang(){
+  $('#lang').replaceChildren(...[['mr','\u092e\u0930\u093e\u0920\u0940'],['en','English']].map(([k,l])=>h('button',{class:lang===k?'on':'',on:{click:()=>{lang=k;drawLang()}}},l)));
+  $('#welcome').replaceChildren(...WEL[lang].map((t,i)=>h('p',{},(t.startsWith('Our Motto')?h('b',{},t):t))));
+}
+function drawYears(){
+  $('#years').replaceChildren(...Object.keys(SITE.toppers).map(y=>h('button',{class:y===year?'on':'',on:{click:()=>{year=y;drawYears()}}},'Results '+y)));
+  const list=SITE.toppers[year]||[];
+  $('#toppers').replaceChildren(...[0,1,2,3,4].map(i=>{const t=list[i];return t&&t.name?h('div',{class:'tpc'},h('b',{},(i+1)+'. '+t.name),h('span',{class:'pc'},t.percent+'%'),h('span',{class:'mut'},'Science '+(t.science||'-')+' | Maths '+(t.maths||'-'))):h('div',{class:'tpc'},h('b',{},(i+1)+'.'),h('span',{class:'mut'},'To be announced'))}));
+}
+const svgURL=s=>'data:image/svg+xml;utf8,'+encodeURIComponent(s),SV=b=>"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"+b+"</svg>";
+const ICONS={
+  call:SV("<rect width='64' height='64' rx='16' fill='#166534'/><path d='M22 16c-3 2-4 6-1 12 3 7 9 13 16 16 6 3 10 2 12-1l-6-6-4 3c-4-2-8-6-10-10l3-4z' fill='#fff'/>"),
+  wa:SV("<rect width='64' height='64' rx='16' fill='#25d366'/><path d='M32 13a19 19 0 0 0-16.3 28.7L13 51l9.6-2.5A19 19 0 1 0 32 13z' fill='none' stroke='#fff' stroke-width='3.5'/><path d='M25 24c-1 1-1.5 3 .5 6 2 3.5 5.5 6 8.5 6.5 1.5.2 3-1 3.5-2.2l-3-1.8-1.5 1.2c-2-1-3.5-2.5-4.3-4.5l1.3-1.3-1.8-3.2c-.5-.5-1.8-.2-3.2 0z' fill='#fff'/>"),
+  ig:SV("<defs><linearGradient id='g' x1='0' y1='1' x2='1' y2='0'><stop offset='0' stop-color='#feda75'/><stop offset='.4' stop-color='#fa7e1e'/><stop offset='.7' stop-color='#d62976'/><stop offset='1' stop-color='#4f5bd5'/></linearGradient></defs><rect width='64' height='64' rx='16' fill='url(#g)'/><rect x='16' y='16' width='32' height='32' rx='9' fill='none' stroke='#fff' stroke-width='4'/><circle cx='32' cy='32' r='8' fill='none' stroke='#fff' stroke-width='4'/><circle cx='42' cy='22' r='2.5' fill='#fff'/>"),
+  fb:SV("<rect width='64' height='64' rx='16' fill='#1877f2'/><path d='M35 52V35h6l1-7h-7v-4c0-2 1-3.5 3.5-3.5H43V14c-1-.2-3-.4-5-.4-5 0-8 3-8 8.5V28h-6v7h6v17z' fill='#fff'/>"),
+  yt:SV("<rect width='64' height='64' rx='16' fill='#ff0000'/><rect x='11' y='19' width='42' height='26' rx='9' fill='#fff'/><path d='M28 25v14l12-7z' fill='#ff0000'/>"),
+  map:SV("<rect width='64' height='64' rx='16' fill='#00b8c4'/><path d='M32 13a13 13 0 0 0-13 13c0 10 13 25 13 25s13-15 13-25A13 13 0 0 0 32 13zm0 18a5 5 0 1 1 0-10 5 5 0 0 1 0 10z' fill='#fff'/>")
+};
+function drawContact(){
+  const ok=u=>/^https:\/\//.test(u||''),T=[['Call','call','tel:'+SITE.phones[0]],['Call 2','call','tel:'+SITE.phones[1]],['WhatsApp','wa','https://wa.me/'+SITE.whatsapp],...(ok(SITE.social.instagram)?[['Instagram','ig',SITE.social.instagram]]:[]),...(ok(SITE.social.facebook)?[['Facebook','fb',SITE.social.facebook]]:[]),...(ok(SITE.social.youtube)?[['YouTube','yt',SITE.social.youtube]]:[]),...(ok(SITE.social.whatsapp_group)?[['Channel','wa',SITE.social.whatsapp_group]]:[]),['Location','map',SITE.maps]];
+  $('#contact').replaceChildren(...T.map(([l,k,u])=>h('a',{href:u,target:'_blank',rel:'noreferrer',style:'display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;min-width:70px;font-size:.82rem'},h('img',{src:svgURL(ICONS[k]),alt:l,style:'width:60px;height:60px'}),l)));
+}
+let bi=0,ri=0;
+function drawBanners(){
+  const sec=$('#bannerSec');if(!SITE.banners.length){sec.replaceChildren();return}
+  const box=h('div',{style:'display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;border-radius:14px'}),dots=h('div',{style:'display:flex;justify-content:center;gap:6px;margin-top:6px'});
+  SITE.banners.forEach(u=>box.append(h('img',{src:u,alt:'Banner',style:'flex:0 0 100%;width:100%;scroll-snap-align:center;border-radius:14px;display:block'})));
+  const dd=SITE.banners.map(()=>h('span',{style:'width:8px;height:8px;border-radius:50%;background:var(--line)'}));dd.forEach(d=>dots.append(d));
+  const mark=()=>{const i=Math.round(box.scrollLeft/(box.clientWidth||1));dd.forEach((d,k)=>{d.style.background=k===i?'var(--gold)':'var(--line)'})};
+  box.addEventListener('scroll',mark);mark();
+  if(SITE.banners.length>1)setInterval(()=>{if(!box.isConnected)return;const w=box.clientWidth,i=(Math.round(box.scrollLeft/w)+1)%SITE.banners.length;box.scrollTo({left:i*w,behavior:'smooth'})},4500);
+  sec.replaceChildren(box,dots);
+}
+function drawReviews(){
+  const L=SITE.reviews,r=L[ri%Math.max(L.length,1)],el=$('#reviews');
+  const share=h('a',{class:'btn',style:'margin-top:10px',href:'https://wa.me/'+SITE.whatsapp+'?text='+encodeURIComponent('Sanskruti Classes, Somthane\nMy opinion about the class:\n\nName:\nClass / result:'),target:'_blank',rel:'noreferrer'},'Share your opinion on WhatsApp');
+  if(!r){el.replaceChildren(h('div',{class:'card'},'Opinions of our students and parents will appear here.'),share);return}
+  el.replaceChildren(h('div',{style:'background:#e8f4fd;color:#1c1c28;border-radius:14px;padding:16px'},h('div',{style:'font-size:2.4rem;color:#7cc4ee;line-height:1'},'\u201c'),h('p',{style:'margin:4px 0 12px'},r.text),h('div',{style:'display:flex;gap:10px;align-items:center'},h('div',{style:'width:44px;height:44px;border-radius:50%;background:#cfe8f7;display:flex;align-items:center;justify-content:center;font-weight:800;color:#2b7cb8'},(r.name||'?')[0].toUpperCase()),h('div',{},h('b',{},r.name),h('br'),h('small',{},r.info||'')))),
+    L.length>1?h('div',{style:'display:flex;justify-content:space-between;align-items:center;margin-top:8px'},h('button',{on:{click:()=>{ri=(ri-1+L.length)%L.length;drawReviews()}}},'<'),h('span',{},...L.map((_,k)=>h('span',{style:'display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 3px;background:'+(k===ri%L.length?'var(--gold)':'var(--line)')}))),h('button',{on:{click:()=>{ri=(ri+1)%L.length;drawReviews()}}},'>')):'',share);
+}
+function drawInquiry(){
+  const nm=h('input',{id:'iq-n',placeholder:'Enter name',autocomplete:'name',maxlength:'80'}),mob=h('input',{id:'iq-m',placeholder:'Mobile number (10 digits)',inputmode:'numeric',autocomplete:'tel',on:{input:e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,10)}}}),
+    sd=h('select',{id:'iq-s'},['Std 5','Std 6','Std 7','Std 8','Std 9','Std 10','MS-CIT'].map(x=>h('option',{},x))),
+    md=h('select',{id:'iq-d'},['Marathi medium','Semi-English medium','English medium','Not sure yet'].map(x=>h('option',{},x))),
+    msg=h('input',{id:'iq-q',placeholder:'Your question (optional)',maxlength:'500'}),trap=h('input',{class:'hp',tabindex:'-1',autocomplete:'off','aria-hidden':'true',name:'website'}),note=h('p',{class:'mut',style:'margin:8px 0 0'}),thx=h('div');
+  sd.onchange=()=>{md.disabled=sd.value==='MS-CIT'};
+  const text=()=>'नमस्कार, मला Sanskruti Classes, Somthane बद्दल चौकशी करायची आहे.\nनाव: '+nm.value.trim()+'\nमोबाईल: '+mob.value+'\nइयत्ता / कोर्स: '+sd.value+(sd.value==='MS-CIT'?'':'\nमाध्यम: '+md.value)+(msg.value.trim()?'\nप्रश्न: '+msg.value.trim():'');
+  const ok=()=>{if(nm.value.trim().length<2){note.textContent='Please enter your name.';return false}if(!/^\d{10}$/.test(mob.value)){note.textContent='Mobile number must be exactly 10 digits.';return false}note.textContent='';return true};
+  const f=(l,c,i)=>h('label',{for:i,style:'display:flex;flex-direction:column;gap:4px;font-size:.9rem;font-weight:600;min-width:0'},l,c);
+  const waBtn=lab=>h('a',{class:'btn gold',href:'https://wa.me/'+SITE.whatsapp+'?text='+encodeURIComponent(text()),target:'_blank',rel:'noreferrer'},lab);
+  const showThanks=()=>thx.replaceChildren(h('div',{style:'margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg)'},h('b',{},'Thank you for contacting us, '+nm.value.trim()+'!'),h('p',{style:'margin:4px 0'},'We have received your inquiry and will call you back soon.'),h('p',{style:'margin:8px 0 2px'},h('b',{},'Sanskruti Classes, Somthane')),h('p',{style:'margin:2px 0'},'Std 5 to 10 (Science, Maths, English): Evening 4:00 PM to 7:00 PM'),h('p',{style:'margin:2px 0'},'MS-CIT: Morning 7:00 AM to 7:00 PM'),h('p',{style:'margin:2px 0'},'At.Post Somthane, Tal. Sinnar, Dist. Nashik 422103'),h('p',{style:'margin:2px 0'},'Call: '+SITE.phones.join(' / ')),h('div',{class:'btns',style:'justify-content:flex-start;margin-top:8px'},waBtn('Also chat with us on WhatsApp'))));
+  const send=h('button',{class:'btn',on:{click:async()=>{
+    if(trap.value)return;if(!ok())return;
+    let last=0;try{last=Number(localStorage.getItem('sk_inq_t')||0)}catch(e){}
+    if(Date.now()-last<60000){note.textContent='Your inquiry was just sent. Please wait a minute before sending another.';return}
+    send.disabled=true;note.textContent='Sending...';
+    try{
+      const std=sd.value==='MS-CIT'?'MSCIT':sd.value.replace('Std ','');
+      const r=await fetch(LIVE.url+'/rest/v1/inquiries',{method:'POST',headers:{apikey:LIVE.key,Authorization:'Bearer '+LIVE.key,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({name:nm.value.trim(),mobile:mob.value,standard:std,medium:(sd.value==='MS-CIT'||md.value==='Not sure yet')?null:md.value,question:msg.value.trim()||null})});
+      if(!r.ok)throw new Error('failed');
+      try{localStorage.setItem('sk_inq_t',String(Date.now()))}catch(e){}
+      note.textContent='';showThanks();
+    }catch(e){note.textContent='We could not send it just now. Please send it on WhatsApp instead.';thx.replaceChildren(h('div',{class:'btns',style:'justify-content:flex-start;margin-top:8px'},waBtn('Send inquiry on WhatsApp')))}
+    send.disabled=false;
+  }}},'Send inquiry');
+  $('#inq').replaceChildren(f('Your name',nm,'iq-n'),h('div',{class:'r2c'},f('Standard or course',sd,'iq-s'),f('Medium',md,'iq-d')),f('Mobile number',mob,'iq-m'),f('Question (optional)',msg,'iq-q'),trap,
+    h('div',{class:'btns',style:'justify-content:flex-start'},send),note,thx);
+}
+function drawStatic(){
+  const wa=h('a',{class:'btn gold',href:'https://wa.me/'+SITE.whatsapp,target:'_blank',rel:'noreferrer'},'WhatsApp us'),call=h('a',{class:'btn',href:'tel:'+SITE.phones[0]},'Call now');
+  $('#heroBtns').replaceChildren(call,wa);
+  $('#offer').replaceChildren(...[['Std 5 to 10','Science, Maths and English with experienced teachers.'],['MS-CIT','Computer course in the morning batch.'],['Books','Our own books for your standard.']].map(([n,d])=>h('div',{class:'card'},h('b',{},n),h('p',{style:'margin:6px 0 0'},d))));
+  const S=[['instagram','Instagram','#c13584'],['facebook','Facebook','#1877f2'],['youtube','YouTube','#e62117'],['whatsapp_group','WhatsApp Channel','#25a244']].filter(([k])=>/^https:\/\//.test(SITE.social[k]||''));
+  drawContact();
+}
+(function(){const b=document.getElementById('menuBtn'),n=document.getElementById('nav');b.onclick=()=>{const o=n.classList.toggle('open');b.setAttribute('aria-expanded',o)};n.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{n.classList.remove('open');b.setAttribute('aria-expanded','false')}))})();
+drawStatic();drawLang();drawReviews();drawInquiry();
+
+/* ---- live content from the school's database (public data only) ---- */
+const pub=p=>LIVE.url+'/storage/v1/object/public/site/'+p.split('/').map(encodeURIComponent).join('/');
+const rs=n=>'Rs. '+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+async function api(path){const r=await fetch(LIVE.url+'/rest/v1/'+path,{headers:{apikey:LIVE.key,Authorization:'Bearer '+LIVE.key}});if(!r.ok)throw new Error(path);return r.json()}
+const LAB=['Front page','Back page','Inside page'];
+function openProduct(p){
+  const d=$('#pd'),off=Number(p.mrp)>0?Math.round((1-Number(p.price)/Number(p.mrp))*100):0,imgs=p.images||[];
+  const t='नमस्कार सर, मला हे ऑर्डर करायचं आहे:\n'+p.name+' ('+p.kind+')\nकिंमत: '+rs(p.price)+'\nनाव:';
+  d.replaceChildren(h('div',{style:'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px'},h('b',{style:'font-size:1.2rem'},p.name),h('button',{class:'btn gold',style:'padding:8px 16px',on:{click:()=>d.close()}},'Close')),
+    imgs.length?h('div',{class:'car'},...imgs.map((x,i)=>h('div',{},h('img',{src:pub(x),alt:LAB[i]||'Picture'}),h('div',{class:'mut'},LAB[i]||'')))):'',
+    imgs.length>1?h('p',{class:'mut',style:'margin:4px 0'},'Swipe left or right to see all pictures.'):'',
+    p.sample_path?h('a',{class:'btn gold',style:'display:block;text-align:center;margin:10px 0',href:pub(p.sample_path),target:'_blank',rel:'noreferrer'},'Download free sample (PDF)'):'',
+    h('div',{class:'card',style:'margin:10px 0'},h('div',{style:'font-size:1.6rem;font-weight:800'},rs(p.price)),Number(p.mrp)>Number(p.price)?h('div',{},'MRP ',h('s',{class:'old'},rs(p.mrp)),h('span',{class:'off'},'  '+off+'% off, you save '+rs(Number(p.mrp)-Number(p.price)))):h('div',{class:'mut'},'MRP '+rs(p.mrp))),
+    h('a',{class:'btn',style:'display:block;text-align:center',href:'https://wa.me/'+SITE.whatsapp+'?text='+encodeURIComponent(t),target:'_blank',rel:'noreferrer'},p.kind==='Book'?'Order this book':p.kind==='Test Series'?'Order this test series':'Enquire about this course'));
+  d.showModal();
+}
+function drawShop(rows){
+  const sec=$('#books');if(!rows.length){sec.hidden=true;$('#navBooks').hidden=true;return}
+  sec.hidden=false;$('#navBooks').hidden=false;
+  $('#shop').replaceChildren(...rows.map(p=>{const off=Number(p.mrp)>0?Math.round((1-Number(p.price)/Number(p.mrp))*100):0;
+    return h('button',{class:'pcard',on:{click:()=>openProduct(p)}},(p.images&&p.images[0])?h('img',{src:pub(p.images[0]),alt:p.name,loading:'lazy'}):'',h('b',{},p.name),h('span',{class:'mut'},p.kind+(p.standard?' | '+(p.standard==='MSCIT'?'MS-CIT':'Std '+p.standard):'')),h('span',{class:'pp'},rs(p.price),Number(p.mrp)>Number(p.price)?h('s',{class:'old',style:'font-weight:400;margin-left:8px;font-size:.95rem'},rs(p.mrp)):''),off>0?h('span',{class:'off'},off+'% off'):'')}));
+}
+async function loadLive(){
+  try{const st=await api('settings?select=key,value&key=in.(instagram,facebook,whatsapp_channel)');st.forEach(r=>{if(typeof r.value==='string'&&/^https:\/\//.test(r.value)){if(r.key==='whatsapp_channel')SITE.social.whatsapp_group=r.value;else SITE.social[r.key]=r.value}});drawContact()}catch(e){}
+  try{const b=await api('banners?select=image_path&order=sort.asc,created_at.asc');SITE.banners=b.map(x=>pub(x.image_path));$('#results').hidden=!SITE.banners.length;drawBanners()}catch(e){$('#results').hidden=true}
+  try{const r=await api('reviews?select=name,info,body&approved=eq.true&order=created_at.desc&limit=12');SITE.reviews=r.map(x=>({name:x.name,info:x.info,text:x.body}));drawReviews()}catch(e){}
+  try{drawShop(await api('products?select=*&active=eq.true&order=kind.asc,name.asc'))}catch(e){drawShop([])}
+}
+loadLive();
+
+</script></body></html>
