@@ -8,7 +8,7 @@
   });
   // styles for the attendance screens (kept here so only app.js and sb.js change)
   const extraCss = document.createElement('style');
-  extraCss.textContent = `input[type=checkbox]{width:auto;flex:none;margin:0}label:has(>input[type=checkbox]){display:flex;gap:8px;align-items:center;text-align:left}.att-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}.att-row:last-child{border-bottom:0}
+  extraCss.textContent = `.sdata th,.sdata td{padding:4px 6px;font-size:12px;white-space:normal;word-break:break-word;vertical-align:top}.sdata td:nth-child(1),.sdata td:nth-child(2),.sdata td:nth-child(4),.sdata td:nth-child(5),.sdata td:nth-child(8),.sdata td:nth-child(9),.sdata td:nth-child(11),.sdata td:nth-child(12),.sdata td:nth-child(14),.sdata td:nth-child(15),.sdata th{white-space:nowrap;word-break:normal}@media print{#printArea .sdata{width:100%;table-layout:auto;border-collapse:collapse}#printArea .sdata th,#printArea .sdata td{font-size:7pt;padding:2px 3px;border:1px solid #999}#printArea .scroll{overflow:visible}}input[type=checkbox]{width:auto;flex:none;margin:0}label:has(>input[type=checkbox]){display:flex;gap:8px;align-items:center;text-align:left}.att-row{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}.att-row:last-child{border-bottom:0}
 .att-roll{width:46px;font-weight:700;color:var(--navy)}.att-name{flex:1;min-width:0;overflow-wrap:anywhere}
 .seg{display:flex;gap:6px}.seg button{width:44px;height:38px;border:1px solid var(--line);background:#fff;border-radius:8px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
 .seg .seg-p.on{background:var(--ok);border-color:var(--ok);color:#fff}.seg .seg-a.on{background:var(--bad);border-color:var(--bad);color:#fff}
@@ -1890,6 +1890,29 @@ body.viewing{overflow:hidden}
     return h('div', {}, h('h2', {}, 'Teachers'), body);
   }
 
+  // ---- Student data report (Director): every personal detail, as Excel or a landscape PDF ----
+  function studentDataScreen() {
+    const std = h('select', { id: 'sd_std' }, h('option', { value: '' }, 'All classes'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+    const stat = h('select', { id: 'sd_stat' }, [['active', 'Active students'], ['', 'All, including cancelled and left']].map(([v, l]) => h('option', { value: v }, l)));
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    let rows = [];
+    const COLS = ['Class', 'Roll', 'Name', 'Gender', 'Date of birth', 'Medium', 'School', 'Last result', 'Student mobile', 'Parent', 'Parent mobile', 'Other mobile', 'Address', 'Admission date', 'Status'];
+    const rowOf = (r) => { const k = r.student_contacts || {}; return [stdLabel(r.standard), r.roll_no, r.full_name, r.gender === 'F' ? 'Female' : 'Male', r.dob ? fmtDay(r.dob) : '', r.standard === 'MSCIT' ? '' : (r.medium || ''), r.school || '', r.prev_percentage || '', k.mobile || '', [k.parent_name, k.parent_relation ? '(' + k.parent_relation + ')' : ''].filter(Boolean).join(' '), k.parent_mobile || '', k.parent_alt_mobile || '', k.address || '', r.admission_date ? fmtDay(r.admission_date) : '', r.status]; };
+    function draw() {
+      const list = rows.filter((r) => (!std.value || r.standard === std.value) && (!stat.value || r.status === stat.value));
+      const data = list.map(rowOf);
+      const report = h('div', { id: 'sd_report' }, h('h3', {}, 'Sanskruti Classes, Somthane: student details' + (std.value ? ', ' + stdLabel(std.value) : ', all classes')),
+        h('p', { style: 'margin:0 0 8px' }, list.length + ' students'),
+        h('div', { class: 'scroll' }, h('table', { class: 'tbl sdata' }, h('thead', {}, h('tr', {}, COLS.map((x) => h('th', {}, x)))), h('tbody', {}, data.map((d) => h('tr', {}, d.map((x) => h('td', {}, x))))))));
+      box.replaceChildren(h('div', { class: 'card' }, report, h('div', { class: 'row', style: 'margin-top:10px' },
+        h('button', { class: 'btn', onclick: () => downloadCsv('student-details' + (std.value ? '-std-' + std.value : '') + '.csv', COLS, data) }, 'Download Excel (CSV)'),
+        h('button', { class: 'btn line', onclick: () => printNode(report, true) }, 'Print or save as PDF (landscape)'))));
+    }
+    [std, stat].forEach((x) => x.addEventListener('change', draw));
+    SB.select('students?select=*,student_contacts(*)&order=standard.asc,roll_no.asc').then((r) => { rows = r || []; draw(); }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    return h('div', {}, h('h2', {}, 'Student details'), h('div', { class: 'grid' }, field('Class', std), field('Show', stat)), box);
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -1914,12 +1937,12 @@ body.viewing{overflow:hidden}
     const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
-    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['teachers', 'Teachers'], ['profile', 'Profile']]
+    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
       : p.role === 'teacher' ? (state.teacher && (state.teacher.perms || []).includes('material') ? [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['profile', 'Profile']] : [['profile', 'Profile']])
       : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
