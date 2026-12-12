@@ -1561,6 +1561,182 @@ body.viewing{overflow:hidden}
       h('div', { class: 'card' }, h('h3', {}, 'Your answers'), fb, revBox));
   }
 
+  // ---- Mission Board: a daily paper that shows and hides itself at the times the Director sets ----
+  const MB_STDS = ['5', '6', '7', '8', '9', '10'];
+  const ARCH_MODES = [['none', 'Disappears for everyone when the time ends'], ['all', 'Stays visible to all students of the class after the time ends'], ['selected', 'Stays visible only to the students I select after the time ends']];
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const dtLocal = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  const fmtDT = (iso) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
+  const dayLabel = (n) => 'Day ' + pad2(n);
+  const mbStatus = (p) => { const t = Date.now(); return t < new Date(p.show_at) ? 'Scheduled' : t < new Date(p.hide_at) ? 'Live' : 'Ended'; };
+  const mbDetail = (p) => [p.subject, p.kind, p.kind === 'Chapter-wise' && p.chapters && p.chapters.length ? 'Chapters: ' + p.chapters.join(', ') : null, p.total_marks ? nz(p.total_marks) + ' marks' : null].filter(Boolean).join('  |  ');
+  const mbName = (p) => dayLabel(p.day_no) + ' - ' + p.title;
+
+  function missionBoardScreen() {
+    const root = h('div', {}), box = h('div', {}), bar = h('div', { class: 'row', style: 'margin:8px 0 12px' });
+    let tab = 'list';
+    const tabs = [['list', 'Papers'], ['add', 'Add paper']];
+    const drawBar = () => bar.replaceChildren(...tabs.map(([k, l]) => h('button', { class: 'btn' + (tab === k ? '' : ' line'), onclick: () => { tab = k; drawBar(); draw(); } }, l)));
+    const draw = () => { box.replaceChildren(); (tab === 'list' ? mbList : mbAdd)(box, () => { tab = 'list'; drawBar(); draw(); }); };
+    root.append(h('h2', {}, 'Mission Board'), bar, box); drawBar(); draw();
+    return root;
+  }
+
+  async function mbList(box) {
+    const std = h('select', { id: 'mb_fstd' }, h('option', { value: '' }, 'All classes'), MB_STDS.map((s) => h('option', { value: s }, stdLabel(s)))), holder = h('div', {});
+    box.append(field('Show papers of', std), holder);
+    async function load() {
+      holder.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const rows = (await SB.select('mission_papers?select=*&order=show_at.desc' + (std.value ? '&standard=eq.' + std.value : ''))) || [];
+        if (!rows.length) return holder.replaceChildren(h('div', { class: 'msg info' }, 'No papers yet. Use "Add paper" to schedule the first one.'));
+        holder.replaceChildren(h('div', { style: 'color:var(--muted);margin:8px 0' }, rows.length + ' papers'), ...rows.map(card));
+      } catch (e) { holder.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    function card(p) {
+      const extra = h('div', {}), st = mbStatus(p);
+      return h('div', { class: 'card' }, h('b', {}, mbName(p)),
+        h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 4px' }, stdLabel(p.standard) + '  |  ' + mbDetail(p)),
+        h('div', { style: 'font-size:13px;margin-bottom:8px' }, 'Shows ' + fmtDT(p.show_at) + '  |  Hides ' + fmtDT(p.hide_at)),
+        h('div', { class: 'row' }, h('span', { class: 'pill' + (st === 'Ended' ? ' bad' : '') }, st),
+          p.file_path ? h('button', { class: 'btn line', onclick: () => openViewer(mbName(p), p.file_path, true) }, 'Open') : null,
+          h('button', { class: 'btn line', onclick: () => timesPanel(p, extra) }, 'Change time'),
+          h('button', { class: 'btn line', onclick: () => accessPanel(p, extra) }, 'Access'),
+          h('button', { class: 'btn line', onclick: () => askDelete(p, extra) }, 'Delete')), extra);
+    }
+    function timesPanel(p, extra) {
+      const a = h('input', { type: 'datetime-local', value: dtLocal(new Date(p.show_at)) }), b = h('input', { type: 'datetime-local', value: dtLocal(new Date(p.hide_at)) }), msg = h('div', {});
+      extra.replaceChildren(h('div', { style: 'margin-top:10px' }, h('div', { class: 'grid' }, field('Show from', a), field('Hide at', b)), msg, h('div', { class: 'row', style: 'margin-top:8px' },
+        h('button', { class: 'btn gold', onclick: async () => {
+          if (!a.value || !b.value) return msg.replaceChildren(h('div', { class: 'msg err' }, 'Please set both times.'));
+          if (new Date(b.value) <= new Date(a.value)) return msg.replaceChildren(h('div', { class: 'msg err' }, 'The hide time must be after the show time.'));
+          try { await SB.update('mission_papers?id=eq.' + p.id, { show_at: new Date(a.value).toISOString(), hide_at: new Date(b.value).toISOString() }); load(); } catch (e) { msg.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+        } }, 'Save'), h('button', { class: 'btn line', onclick: () => extra.replaceChildren() }, 'Cancel'))));
+    }
+    async function accessPanel(p, extra) {
+      extra.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const cur = (await SB.select('mission_access?select=student_id,kind&paper_id=eq.' + p.id)) || [];
+        const pd = studentPicker(cur.filter((x) => x.kind === 'download').map((x) => x.student_id)), pa = studentPicker(cur.filter((x) => x.kind === 'archive').map((x) => x.student_id));
+        const sd = h('select', {}, MODES.map(([v, l]) => h('option', { value: v }, l))), sa = h('select', {}, ARCH_MODES.map(([v, l]) => h('option', { value: v }, l)));
+        const bd = h('div', { hidden: true }, pd.node), ba = h('div', { hidden: true }, pa.node), msg = h('div', {});
+        sd.value = p.download_mode; sa.value = p.archive_mode;
+        const sync = () => { bd.hidden = sd.value !== 'selected'; ba.hidden = sa.value !== 'selected'; }; sd.addEventListener('change', sync); sa.addEventListener('change', sync); sync();
+        await pd.load(p.standard); await pa.load(p.standard);
+        extra.replaceChildren(h('div', { style: 'margin-top:10px' }, field('Who can download this paper?', sd), bd, field('After the time ends', sa), ba, msg, h('div', { class: 'row', style: 'margin-top:8px' },
+          h('button', { class: 'btn gold', onclick: async () => {
+            try {
+              await SB.update('mission_papers?id=eq.' + p.id, { download_mode: sd.value, archive_mode: sa.value });
+              await SB.remove('mission_access?paper_id=eq.' + p.id);
+              const rows = [].concat(sd.value === 'selected' ? pd.ids().map((sid) => ({ paper_id: p.id, student_id: sid, kind: 'download' })) : [], sa.value === 'selected' ? pa.ids().map((sid) => ({ paper_id: p.id, student_id: sid, kind: 'archive' })) : []);
+              if (rows.length) await SB.insert('mission_access', rows);
+              load();
+            } catch (e) { msg.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+          } }, 'Save'), h('button', { class: 'btn line', onclick: () => extra.replaceChildren() }, 'Cancel'))));
+      } catch (e) { extra.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    function askDelete(p, extra) {
+      extra.replaceChildren(h('div', { class: 'msg err', style: 'margin-top:10px' }, 'Delete "' + mbName(p) + '" for ' + stdLabel(p.standard) + '?'), h('div', { class: 'row' },
+        h('button', { class: 'btn red', onclick: async () => {
+          try {
+            await SB.remove('mission_papers?id=eq.' + p.id);
+            if (p.file_path) { const same = await SB.select('mission_papers?select=id&file_path=eq.' + encodeURIComponent(p.file_path)); if (!same || !same.length) { try { await SB.removeFiles('materials', [p.file_path]); } catch (e) { /* the row is gone; the file can be removed later */ } } }
+            load();
+          } catch (e) { extra.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+        } }, 'Yes, delete'), h('button', { class: 'btn line', onclick: () => extra.replaceChildren() }, 'No')));
+    }
+    std.addEventListener('change', load); load();
+  }
+
+  function mbAdd(box, done) {
+    const ticks = MB_STDS.map((s) => { const c = h('input', { type: 'checkbox', value: s }); c.checked = s === '10'; return c; });
+    const day = h('input', { id: 'mb_day', type: 'number', min: '1', step: '1' }), subj = h('select', { id: 'mb_subj' }), kind = h('select', { id: 'mb_kind' }, h('option', { value: 'Full length' }, 'Full length'), h('option', { value: 'Chapter-wise' }, 'Chapter-wise'));
+    const chap = h('textarea', { id: 'mb_chap', rows: '3', placeholder: 'One chapter per line, for example\nHeat\nGravitation' }), chapBox = h('div', { hidden: true }, field('Chapters in this paper', chap));
+    const marks = h('input', { id: 'mb_marks', type: 'number', min: '0', step: '0.5' }), title = h('input', { id: 'mb_title', placeholder: 'Leave empty for an automatic title' });
+    const t1 = new Date(); t1.setDate(t1.getDate() + 1); t1.setHours(7, 0, 0, 0); const t2 = new Date(t1); t2.setHours(11, 0, 0, 0);
+    const showAt = h('input', { id: 'mb_show', type: 'datetime-local', value: dtLocal(t1) }), hideAt = h('input', { id: 'mb_hide', type: 'datetime-local', value: dtLocal(t2) });
+    const file = h('input', { id: 'mb_file', type: 'file', accept: '.pdf,.png,.jpg,.jpeg,.webp' });
+    const dmode = h('select', { id: 'mb_dm' }, MODES.map(([v, l]) => h('option', { value: v }, l))), amode = h('select', { id: 'mb_am' }, ARCH_MODES.map(([v, l]) => h('option', { value: v }, l)));
+    const pd = studentPicker([]), pa = studentPicker([]), bd = h('div', { hidden: true }, h('label', {}, 'Students who may download'), pd.node), ba = h('div', { hidden: true }, h('label', {}, 'Students who may still see it afterwards'), pa.node), msg = h('div', {});
+    let dayTouched = false;
+    const ticked = () => ticks.filter((c) => c.checked).map((c) => c.value);
+    async function refresh() {
+      const sel = ticked(), keep = subj.value, all = [];
+      sel.forEach((s) => subjectsFor(s).forEach((x) => { if (!all.includes(x)) all.push(x); }));
+      subj.replaceChildren(h('option', { value: '' }, 'Select subject'), ...all.map((x) => h('option', { value: x }, x))); if (all.includes(keep)) subj.value = keep;
+      if (!dayTouched && sel.length) {
+        try { const r = await SB.select('mission_papers?select=day_no&standard=in.(' + sel.join(',') + ')&order=day_no.desc&limit=1'); day.value = String(((r && r[0] && r[0].day_no) || 0) + 1); } catch (e) { if (!day.value) day.value = '1'; }
+      }
+      if (sel.length === 1) { await pd.load(sel[0]); await pa.load(sel[0]); }
+    }
+    const sync = () => { chapBox.hidden = kind.value !== 'Chapter-wise'; bd.hidden = dmode.value !== 'selected'; ba.hidden = amode.value !== 'selected'; };
+    kind.addEventListener('change', sync); dmode.addEventListener('change', sync); amode.addEventListener('change', sync);
+    day.addEventListener('input', () => { dayTouched = true; });
+    ticks.forEach((c) => c.addEventListener('change', refresh));
+    const say = (k, t) => msg.replaceChildren(t ? h('div', { class: 'msg ' + k }, t) : '');
+    const save = h('button', { class: 'btn gold', id: 'mb_save', onclick: async () => {
+      say('', ''); const sel = ticked(), f = file.files[0], chapters = chap.value.split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean);
+      if (!sel.length) return say('err', 'Please tick at least one class.');
+      if (!(Number(day.value) >= 1)) return say('err', 'Please enter the day number (1, 2, 3...).');
+      if (!subj.value) return say('err', 'Please select the subject.');
+      if (kind.value === 'Chapter-wise' && !chapters.length) return say('err', 'Please write the chapters this paper covers.');
+      if (!showAt.value || !hideAt.value) return say('err', 'Please set the show and hide times.');
+      if (new Date(hideAt.value) <= new Date(showAt.value)) return say('err', 'The hide time must be after the show time.');
+      if (new Date(hideAt.value) <= new Date()) return say('err', 'The hide time is already over, so no student would ever see this paper.');
+      if (!f) return say('err', 'Please choose the paper file (PDF or image).');
+      if (f.size > MAX_FILE) return say('err', 'The file is larger than 50 MB. Please make it smaller.');
+      if ((dmode.value === 'selected' || amode.value === 'selected') && sel.length !== 1) return say('err', 'To choose individual students, tick only one class.');
+      if (dmode.value === 'selected' && !pd.ids().length) return say('err', 'Please select the students who may download, or choose another download option.');
+      if (amode.value === 'selected' && !pa.ids().length) return say('err', 'Please select the students who may see it afterwards, or choose another option.');
+      save.disabled = true; say('info', 'Uploading...');
+      const path = newId() + '/' + safeName(f.name);
+      try {
+        await SB.upload('materials', path, f);
+        try {
+          const ttl = title.value.trim() || (subj.value + (kind.value === 'Chapter-wise' ? ' - ' + chapters.join(', ') : ' - Full paper')).slice(0, 120);
+          const ins = await SB.insert('mission_papers', sel.map((s) => ({ day_no: Number(day.value), title: ttl, subject: subj.value, standard: s, kind: kind.value, chapters: kind.value === 'Chapter-wise' ? chapters : [], total_marks: marks.value ? Number(marks.value) : null, show_at: new Date(showAt.value).toISOString(), hide_at: new Date(hideAt.value).toISOString(), file_path: path, download_mode: dmode.value, archive_mode: amode.value })));
+          const acc = [].concat(dmode.value === 'selected' ? ins.flatMap((r) => pd.ids().map((sid) => ({ paper_id: r.id, student_id: sid, kind: 'download' }))) : [], amode.value === 'selected' ? ins.flatMap((r) => pa.ids().map((sid) => ({ paper_id: r.id, student_id: sid, kind: 'archive' }))) : []);
+          if (acc.length) await SB.insert('mission_access', acc);
+        } catch (e) { try { await SB.removeFiles('materials', [path]); } catch (x) { /* nothing more to do */ } throw e; }
+        say('ok', 'Paper scheduled for ' + sel.map(stdLabel).join(', ') + '. It will show from ' + fmtDT(showAt.value) + '.'); done();
+      } catch (e) { say('err', errText(e)); }
+      save.disabled = false;
+    } }, 'Schedule paper');
+    box.append(h('div', { class: 'card' }, h('h3', {}, 'Schedule a daily paper'),
+      h('label', {}, 'Classes (the same paper can go to several classes)'), h('div', { class: 'row', style: 'gap:14px;margin-bottom:8px' }, MB_STDS.map((s, i) => h('label', { class: 'check', style: 'align-items:center;margin:0' }, ticks[i], stdLabel(s)))),
+      h('div', { class: 'grid' }, field('Day number', day), field('Subject', subj), field('Paper type', kind), field('Total marks (optional)', marks), field('Title', title)), chapBox,
+      h('div', { class: 'grid', style: 'margin-top:8px' }, field('Show from', showAt), field('Hide at', hideAt)),
+      h('div', { style: 'margin-top:8px' }, field('Paper file (PDF or image)', file)),
+      h('div', { class: 'grid', style: 'margin-top:8px' }, field('Downloads', dmode), field('After the time ends', amode)), bd, ba, msg, h('div', { style: 'margin-top:10px' }, save)));
+    sync(); refresh();
+  }
+
+  function myMissionScreen() {
+    const root = h('div', {}), box = h('div', {}); let timer = null;
+    root.append(h('h2', {}, 'Mission Board'), box);
+    async function load() {
+      clearTimeout(timer); if (!root.isConnected && box.childNodes.length) return;
+      if (!box.childNodes.length) box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const rows = (await SB.select('mission_papers?select=*&order=show_at.desc')) || [], now = Date.now();
+        const live = rows.filter((p) => now >= new Date(p.show_at) && now < new Date(p.hide_at)), past = rows.filter((p) => now >= new Date(p.hide_at));
+        const dl = await Promise.all(rows.map((p) => SB.rpc('mission_can_download', { p_paper: p.id }).then((x) => x === true).catch(() => false)));
+        const can = {}; rows.forEach((p, i) => { can[p.id] = dl[i]; });
+        const card = (p, isLive) => h('div', { class: 'card' }, h('b', {}, mbName(p)), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 4px' }, mbDetail(p)),
+          h('div', { style: 'font-size:13px;margin-bottom:8px' }, isLive ? 'Open until ' + fmtDT(p.hide_at) : 'Closed on ' + fmtDT(p.hide_at)),
+          h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: () => openViewer(mbName(p), p.file_path, can[p.id]) }, 'Open paper'),
+            can[p.id] ? h('button', { class: 'btn line', onclick: (e) => { e.target.disabled = true; downloadFile(p.file_path, mbName(p)).catch((x) => alert(errText(x))).then(() => { e.target.disabled = false; }); } }, 'Download') : null));
+        box.replaceChildren(live.length ? h('h3', {}, 'Open now') : h('div', { class: 'msg info' }, 'No paper is open right now. The next paper appears at the time your teacher has set.'),
+          ...live.map((p) => card(p, true)), past.length ? h('h3', {}, 'Earlier papers') : null, ...past.map((p) => card(p, false)));
+        // when an open paper reaches its hide time, refresh the list so it disappears by itself
+        const next = Math.min(...live.map((p) => new Date(p.hide_at).getTime()));
+        if (live.length && isFinite(next)) timer = setTimeout(load, Math.min(Math.max(next - Date.now(), 0) + 1500, 2147000000));
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    load();
+    return root;
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -1585,12 +1761,12 @@ body.viewing{overflow:hidden}
     const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
-    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['profile', 'Profile']]
+    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['profile', 'Profile']]
       : p.role === 'teacher' ? [['profile', 'Profile']]
-      : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['profile', 'Profile']];
+      : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
