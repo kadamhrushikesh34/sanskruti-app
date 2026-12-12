@@ -1437,7 +1437,7 @@ body.viewing{overflow:hidden}
     namesBox.checked = names;
     namesBox.addEventListener('change', async () => { try { await SB.upsert('settings', [{ key: 'show_leaderboard_names', value: namesBox.checked }], 'key'); } catch (e) { alert(errText(e)); namesBox.checked = !namesBox.checked; } });
     stdF.addEventListener('change', draw);
-    box.replaceChildren(h('div', { class: 'grid' }, field('Show tests of', stdF)), h('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--ink);margin:8px 0' }, namesBox, 'Show the names of the top 3 students on the result page'),
+    box.replaceChildren(h('div', { class: 'grid' }, field('Show tests of', stdF)), h('label', { class: 'check', style: 'align-items:center' }, namesBox, 'Show the names of the top 3 students on the result page'),
       rows.length ? list : h('div', { class: 'msg info' }, 'No tests yet. Use "Create test" after importing questions.')); draw();
   }
 
