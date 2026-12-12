@@ -1567,6 +1567,20 @@ body.viewing{overflow:hidden}
   const pad2 = (n) => String(n).padStart(2, '0');
   const dtLocal = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   const fmtDT = (iso) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true });
+  // a clear date + hour + minute + AM/PM picker (the browser's own time box hides AM/PM on some computers)
+  function ampmPicker(d, id) {
+    const date = h('input', { type: 'date', id: id + '_d', value: d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()), style: 'flex:1 1 150px;width:auto' });
+    const hr = h('select', { id: id + '_h', style: 'flex:0 0 72px;width:auto' }, Array.from({ length: 12 }, (_, i) => h('option', { value: String(i + 1) }, String(i + 1))));
+    const mins = []; for (let m = 0; m < 60; m += 5) mins.push(m); if (!mins.includes(d.getMinutes())) { mins.push(d.getMinutes()); mins.sort((x, y) => x - y); }
+    const mn = h('select', { id: id + '_m', style: 'flex:0 0 72px;width:auto' }, mins.map((m) => h('option', { value: pad2(m) }, pad2(m))));
+    const ap = h('select', { id: id + '_a', style: 'flex:0 0 76px;width:auto' }, h('option', { value: 'AM' }, 'AM'), h('option', { value: 'PM' }, 'PM'));
+    hr.value = String(d.getHours() % 12 || 12); mn.value = pad2(d.getMinutes()); ap.value = d.getHours() >= 12 ? 'PM' : 'AM';
+    const note = h('div', { style: 'color:var(--muted);font-size:13px;margin-top:4px' });
+    const get = () => { if (!date.value) return ''; return date.value + 'T' + pad2((Number(hr.value) % 12) + (ap.value === 'PM' ? 12 : 0)) + ':' + mn.value; };
+    const say = () => { const v = get(); note.textContent = v ? new Date(v).toLocaleString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }) : 'Choose the date'; };
+    [date, hr, mn, ap].forEach((x) => x.addEventListener('change', say)); say();
+    return { node: h('div', {}, h('div', { class: 'row', style: 'gap:6px;align-items:center;flex-wrap:wrap' }, date, hr, h('b', {}, ':'), mn, ap), note), get value() { return get(); } };
+  }
   const dayLabel = (n) => 'Day ' + pad2(n);
   const mbStatus = (p) => { const t = Date.now(); return t < new Date(p.show_at) ? 'Scheduled' : t < new Date(p.hide_at) ? 'Live' : 'Ended'; };
   const mbDetail = (p) => [p.subject, p.kind, p.kind === 'Chapter-wise' && p.chapters && p.chapters.length ? 'Chapters: ' + p.chapters.join(', ') : null, p.total_marks ? nz(p.total_marks) + ' marks' : null].filter(Boolean).join('  |  ');
@@ -1605,8 +1619,8 @@ body.viewing{overflow:hidden}
           h('button', { class: 'btn line', onclick: () => askDelete(p, extra) }, 'Delete')), extra);
     }
     function timesPanel(p, extra) {
-      const a = h('input', { type: 'datetime-local', value: dtLocal(new Date(p.show_at)) }), b = h('input', { type: 'datetime-local', value: dtLocal(new Date(p.hide_at)) }), msg = h('div', {});
-      extra.replaceChildren(h('div', { style: 'margin-top:10px' }, h('div', { class: 'grid' }, field('Show from', a), field('Hide at', b)), msg, h('div', { class: 'row', style: 'margin-top:8px' },
+      const a = ampmPicker(new Date(p.show_at), 'mt_show'), b = ampmPicker(new Date(p.hide_at), 'mt_hide'), msg = h('div', {});
+      extra.replaceChildren(h('div', { style: 'margin-top:10px' }, h('div', { class: 'grid' }, field('Show from', a.node), field('Hide at', b.node)), msg, h('div', { class: 'row', style: 'margin-top:8px' },
         h('button', { class: 'btn gold', onclick: async () => {
           if (!a.value || !b.value) return msg.replaceChildren(h('div', { class: 'msg err' }, 'Please set both times.'));
           if (new Date(b.value) <= new Date(a.value)) return msg.replaceChildren(h('div', { class: 'msg err' }, 'The hide time must be after the show time.'));
@@ -1654,7 +1668,7 @@ body.viewing{overflow:hidden}
     const chap = h('textarea', { id: 'mb_chap', rows: '3', placeholder: 'One chapter per line, for example\nHeat\nGravitation' }), chapBox = h('div', { hidden: true }, field('Chapters in this paper', chap));
     const marks = h('input', { id: 'mb_marks', type: 'number', min: '0', step: '0.5' }), title = h('input', { id: 'mb_title', placeholder: 'Leave empty for an automatic title' });
     const t1 = new Date(); t1.setDate(t1.getDate() + 1); t1.setHours(7, 0, 0, 0); const t2 = new Date(t1); t2.setHours(11, 0, 0, 0);
-    const showAt = h('input', { id: 'mb_show', type: 'datetime-local', value: dtLocal(t1) }), hideAt = h('input', { id: 'mb_hide', type: 'datetime-local', value: dtLocal(t2) });
+    const showAt = ampmPicker(t1, 'mb_show'), hideAt = ampmPicker(t2, 'mb_hide');
     const file = h('input', { id: 'mb_file', type: 'file', accept: '.pdf,.png,.jpg,.jpeg,.webp' });
     const dmode = h('select', { id: 'mb_dm' }, MODES.map(([v, l]) => h('option', { value: v }, l))), amode = h('select', { id: 'mb_am' }, ARCH_MODES.map(([v, l]) => h('option', { value: v }, l)));
     const pd = studentPicker([]), pa = studentPicker([]), bd = h('div', { hidden: true }, h('label', {}, 'Students who may download'), pd.node), ba = h('div', { hidden: true }, h('label', {}, 'Students who may still see it afterwards'), pa.node), msg = h('div', {});
@@ -1705,7 +1719,7 @@ body.viewing{overflow:hidden}
     box.append(h('div', { class: 'card' }, h('h3', {}, 'Schedule a daily paper'),
       h('label', {}, 'Classes (the same paper can go to several classes)'), h('div', { class: 'row', style: 'gap:14px;margin-bottom:8px' }, MB_STDS.map((s, i) => h('label', { class: 'check', style: 'align-items:center;margin:0' }, ticks[i], stdLabel(s)))),
       h('div', { class: 'grid' }, field('Day number', day), field('Subject', subj), field('Paper type', kind), field('Total marks (optional)', marks), field('Title', title)), chapBox,
-      h('div', { class: 'grid', style: 'margin-top:8px' }, field('Show from', showAt), field('Hide at', hideAt)),
+      h('div', { class: 'grid', style: 'margin-top:8px' }, field('Show from', showAt.node), field('Hide at', hideAt.node)),
       h('div', { style: 'margin-top:8px' }, field('Paper file (PDF or image)', file)),
       h('div', { class: 'grid', style: 'margin-top:8px' }, field('Downloads', dmode), field('After the time ends', amode)), bd, ba, msg, h('div', { style: 'margin-top:10px' }, save)));
     sync(); refresh();
