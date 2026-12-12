@@ -1955,6 +1955,149 @@ body.viewing{overflow:hidden}
     return box;
   }
 
+  // ---- Website content (Director): enquiries, topper banners, products, reviews and contact links ----
+  const SITE_URL = () => C.SUPABASE_URL + '/storage/v1/object/public/site/';
+  const INQ_STATUS = ['New', 'Called', 'Interested', 'Admitted', 'Not interested'];
+  const LINK_KEYS = [['instagram', 'Instagram link', 'https://www.instagram.com/iam_rushi_kadam?lqvp=NjlidWVqbXQ5Y2Rt'], ['facebook', 'Facebook link', 'https://www.facebook.com/share/1CjZ5RXcCz/'], ['whatsapp_channel', 'WhatsApp channel link', 'https://whatsapp.com/channel/0029VbF49MIGufIv2U2SS01W']];
+  function webAdminScreen() {
+    const body = h('div', {});
+    let tab = state.webTab || 'inq';
+    const TABS = [['inq', 'Enquiries'], ['ban', 'Toppers'], ['prod', 'Products'], ['rev', 'Reviews'], ['links', 'Links']];
+    const err = (el, e) => el.replaceChildren(h('div', { class: 'msg err' }, errText(e)));
+    function draw() {
+      state.webTab = tab;
+      const bar = h('div', { class: 'row', style: 'flex-wrap:wrap;margin:10px 0' }, TABS.map(([id, l]) => h('button', { class: 'btn ' + (tab === id ? '' : 'line'), onclick: () => { tab = id; draw(); } }, l)));
+      const f = { inq: inquiriesTab, ban: bannersTab, prod: productsTab, rev: reviewsTab, links: linksTab }[tab];
+      body.replaceChildren(bar, f());
+    }
+
+    function inquiriesTab() {
+      const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+      const thanks = (q) => 'नमस्कार ' + q.name + ', संस्कृती क्लासेस, सोमठाणे यांच्याशी संपर्क साधल्याबद्दल धन्यवाद! आम्ही इयत्ता 5 वी ते 10 वीसाठी (सायंकाळी 4 ते 7) आणि MS-CIT साठी (सकाळी 7 ते सायंकाळी 7) प्रवेश देतो. अधिक माहितीसाठी संपर्क: 9623215466 / 9579401530. - संचालक, ऋषिकेश कदम';
+      SB.select('inquiries?select=*&order=created_at.desc&limit=200').then((rows) => {
+        rows = rows || [];
+        if (!rows.length) return box.replaceChildren(h('div', { class: 'msg info' }, 'No enquiry yet. Enquiries sent from the website appear here.'));
+        const csv = h('button', { class: 'btn line', onclick: () => downloadCsv('enquiries.csv', ['Date', 'Name', 'Mobile', 'Class', 'Medium', 'Question', 'Status', 'Next follow-up', 'Notes'], rows.map((q) => [fmtDay(String(q.created_at).slice(0, 10)), q.name, q.mobile, q.standard || '', q.medium || '', q.question || '', q.status, q.next_date ? fmtDay(q.next_date) : '', q.notes || ''])) }, 'Download Excel (CSV)');
+        box.replaceChildren(h('p', { style: 'margin:0 0 8px' }, rows.length + (rows.length === 1 ? ' enquiry (' : ' enquiries (') + rows.filter((q) => q.status === 'New').length + ' new). ', csv), ...rows.map((q) => {
+          const st = h('select', {}, INQ_STATUS.map((s) => h('option', { value: s, selected: q.status === s ? true : null }, s)));
+          const nd = h('input', { type: 'date', value: q.next_date || '' }), nt = h('input', { value: q.notes || '', placeholder: 'Notes' }), m = h('div', {});
+          return h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, q.name), h('span', { class: 'pill' + (q.status === 'New' ? '' : ' bad') }, q.status)),
+            h('div', { style: 'color:var(--muted);font-size:13px' }, fmtDay(String(q.created_at).slice(0, 10)) + '  |  ' + q.mobile + (q.standard ? '  |  ' + (stdLabel(q.standard)) : '') + (q.medium ? '  |  ' + q.medium : '')),
+            q.question ? h('div', { style: 'margin:6px 0;white-space:pre-wrap' }, q.question) : null,
+            h('div', { class: 'row', style: 'margin:8px 0;flex-wrap:wrap' }, h('a', { class: 'btn line', href: 'tel:' + q.mobile }, 'Call'), h('a', { class: 'btn line', target: '_blank', rel: 'noopener', href: 'https://wa.me/91' + q.mobile + '?text=' + encodeURIComponent(thanks(q)) }, 'Reply on WhatsApp')),
+            h('div', { class: 'grid' }, field('Status', st), field('Follow up on', nd)), field('Notes', nt), m,
+            h('button', { class: 'btn gold', onclick: async () => { try { await SB.update('inquiries?id=eq.' + q.id, { status: st.value, next_date: nd.value || null, notes: nt.value.trim() || null }); m.replaceChildren(h('div', { class: 'msg ok' }, 'Saved.')); } catch (e) { err(m, e); } } }, 'Save'));
+        }));
+      }, (e) => err(box, e));
+      return box;
+    }
+
+    function bannersTab() {
+      const box = h('div', {}), msg = h('div', {}), file = h('input', { id: 'bn_file', type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true });
+      async function load() {
+        box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+        try {
+          const rows = await SB.select('banners?select=*&order=sort.asc,created_at.asc');
+          box.replaceChildren(...(rows && rows.length ? rows.map((b, i) => h('div', { class: 'card' }, h('img', { src: SITE_URL() + b.image_path.split('/').map(encodeURIComponent).join('/'), alt: 'Topper banner', style: 'width:100%;border-radius:8px' }),
+            h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { style: 'color:var(--muted)' }, 'Position ' + (i + 1)),
+              i > 0 ? h('button', { class: 'btn line', onclick: async () => { try { await SB.update('banners?id=eq.' + b.id, { sort: rows[i - 1].sort }); await SB.update('banners?id=eq.' + rows[i - 1].id, { sort: b.sort }); await normalise(); load(); } catch (e) { err(msg, e); } } }, 'Move up') : null,
+              h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this banner?')) return; try { await SB.remove('banners?id=eq.' + b.id); await SB.removeFiles('site', [b.image_path]).catch(() => {}); load(); } catch (e) { err(msg, e); } } }, 'Delete')))) : [h('div', { class: 'msg info' }, 'No banner yet. Add the topper banner pictures below. They slide left and right on the website and the app.')]));
+        } catch (e) { err(box, e); }
+      }
+      async function normalise() { const rows = await SB.select('banners?select=id,sort&order=sort.asc,created_at.asc'); for (let i = 0; i < rows.length; i++) if (rows[i].sort !== i + 1) await SB.update('banners?id=eq.' + rows[i].id, { sort: i + 1 }); }
+      const add = h('button', { class: 'btn gold', onclick: async () => {
+        msg.replaceChildren();
+        const fs = [...file.files]; if (!fs.length) return msg.append(h('div', { class: 'msg err' }, 'Please choose one or more pictures (JPG, PNG or WebP).'));
+        if (fs.some((f) => f.size > 5 * 1024 * 1024)) return msg.append(h('div', { class: 'msg err' }, 'Each picture must be under 5 MB.'));
+        add.disabled = true;
+        try {
+          const cur = await SB.select('banners?select=sort&order=sort.desc&limit=1'); let n = cur && cur[0] ? cur[0].sort : 0;
+          for (const f of fs) { const path = 'banners/' + newId() + '-' + safeName(f.name); await SB.upload('site', path, f); try { await SB.insert('banners', [{ image_path: path, sort: ++n }]); } catch (e) { await SB.removeFiles('site', [path]).catch(() => {}); throw e; } }
+          file.value = ''; msg.append(h('div', { class: 'msg ok' }, fs.length + ' banner(s) added.')); load();
+        } catch (e) { err(msg, e); }
+        add.disabled = false;
+      } }, 'Add banner');
+      load();
+      return h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'Add topper banner pictures'), file, msg, add), box);
+    }
+
+    function productsTab() {
+      const box = h('div', {}), msg = h('div', {});
+      const name = h('input', { id: 'pr_name', placeholder: 'For example Std 10 Science PYQ Book' }), kind = h('select', { id: 'pr_kind' }, ['Book', 'Test Series', 'Course'].map((k) => h('option', { value: k }, k)));
+      const cls = h('select', { id: 'pr_std' }, h('option', { value: '' }, 'All classes'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+      const mrp = h('input', { id: 'pr_mrp', inputmode: 'decimal', placeholder: 'MRP' }), price = h('input', { id: 'pr_price', inputmode: 'decimal', placeholder: 'Selling price' });
+      const num = (el) => { const v = Number(String(el.value).trim()); return el.value.trim() !== '' && isFinite(v) ? v : NaN; };
+      async function load() {
+        box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+        try {
+          const rows = await SB.select('products?select=*&order=kind.asc,name.asc');
+          box.replaceChildren(...(rows && rows.length ? rows.map((p) => {
+            const off = Number(p.mrp) > 0 ? Math.round((1 - Number(p.price) / Number(p.mrp)) * 100) : 0;
+            return h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, p.name), h('span', { class: 'pill' + (p.active ? '' : ' bad') }, p.active ? 'shown' : 'hidden')),
+              h('div', { style: 'color:var(--muted)' }, p.kind + (p.standard ? '  |  ' + stdLabel(p.standard) : '')), h('div', {}, 'MRP ' + rs(p.mrp) + '  |  Price ' + rs(p.price) + (off > 0 ? '  |  ' + off + '% off, you save ' + rs(Number(p.mrp) - Number(p.price)) : '')),
+              h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn line', onclick: async () => { try { await SB.update('products?id=eq.' + p.id, { active: !p.active }); load(); } catch (e) { err(msg, e); } } }, p.active ? 'Hide' : 'Show'),
+                h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this product?')) return; try { await SB.remove('products?id=eq.' + p.id); load(); } catch (e) { err(msg, e); } } }, 'Delete')));
+          }) : [h('div', { class: 'msg info' }, 'No product yet. Add books and test series below.')]));
+        } catch (e) { err(box, e); }
+      }
+      const save = h('button', { class: 'btn gold', onclick: async () => {
+        msg.replaceChildren();
+        const m = num(mrp), pr = num(price);
+        if (name.value.trim().length < 3) return msg.append(h('div', { class: 'msg err' }, 'Please enter the product name.'));
+        if (isNaN(m) || m < 0 || isNaN(pr) || pr < 0) return msg.append(h('div', { class: 'msg err' }, 'Please enter MRP and price as numbers.'));
+        if (pr > m) return msg.append(h('div', { class: 'msg err' }, 'The selling price cannot be more than the MRP.'));
+        save.disabled = true;
+        try { await SB.insert('products', [{ name: name.value.trim(), kind: kind.value, standard: cls.value || null, mrp: m, price: pr, active: true }]); name.value = ''; mrp.value = ''; price.value = ''; msg.append(h('div', { class: 'msg ok' }, 'Product added.')); load(); } catch (e) { err(msg, e); }
+        save.disabled = false;
+      } }, 'Add product');
+      load();
+      return h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'Add a product'), field('Name', name), h('div', { class: 'grid' }, field('Type', kind), field('Class', cls)), h('div', { class: 'grid' }, field('MRP (Rs.)', mrp), field('Selling price (Rs.)', price)), msg, save), box);
+    }
+
+    function reviewsTab() {
+      const box = h('div', {}), msg = h('div', {});
+      const nm = h('input', { id: 'rv_name', placeholder: 'Student or parent name' }), info = h('input', { id: 'rv_info', placeholder: 'For example Std 10 student, 2026' }), txt = h('textarea', { id: 'rv_body', rows: '3', maxlength: '600', placeholder: 'What they said' });
+      async function load() {
+        box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+        try {
+          const rows = await SB.select('reviews?select=*&order=created_at.desc');
+          box.replaceChildren(...(rows && rows.length ? rows.map((r) => h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, r.name + (r.info ? ', ' + r.info : '')), h('span', { class: 'pill' + (r.approved ? '' : ' bad') }, r.approved ? 'shown' : 'waiting')),
+            h('div', { style: 'margin:6px 0;white-space:pre-wrap' }, r.body),
+            h('div', { class: 'row' }, h('button', { class: 'btn line', onclick: async () => { try { await SB.update('reviews?id=eq.' + r.id, { approved: !r.approved }); load(); } catch (e) { err(msg, e); } } }, r.approved ? 'Hide' : 'Show on website'),
+              h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this review?')) return; try { await SB.remove('reviews?id=eq.' + r.id); load(); } catch (e) { err(msg, e); } } }, 'Delete')))) : [h('div', { class: 'msg info' }, 'No review yet.')]));
+        } catch (e) { err(box, e); }
+      }
+      const save = h('button', { class: 'btn gold', onclick: async () => {
+        msg.replaceChildren();
+        if (nm.value.trim().length < 2) return msg.append(h('div', { class: 'msg err' }, 'Please enter the name.'));
+        if (txt.value.trim().length < 5) return msg.append(h('div', { class: 'msg err' }, 'Please write the review.'));
+        save.disabled = true;
+        try { await SB.insert('reviews', [{ name: nm.value.trim(), info: info.value.trim() || null, body: txt.value.trim(), approved: true, created_by: SB.userId }]); nm.value = ''; info.value = ''; txt.value = ''; msg.append(h('div', { class: 'msg ok' }, 'Review added and shown on the website.')); load(); } catch (e) { err(msg, e); }
+        save.disabled = false;
+      } }, 'Add review');
+      load();
+      return h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'Add a review'), field('Name', nm), field('About them', info), field('Review', txt), msg, save), box);
+    }
+
+    function linksTab() {
+      const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...')), msg = h('div', {});
+      SB.select('settings?select=key,value&key=in.(instagram,facebook,whatsapp_channel)').then((rows) => {
+        const cur = {}; (rows || []).forEach((r) => { cur[r.key] = r.value; });
+        const ins = LINK_KEYS.map(([k, l, d]) => h('input', { id: 'lk_' + k, value: typeof cur[k] === 'string' ? cur[k] : d, placeholder: 'https://...' }));
+        const save = h('button', { class: 'btn gold', onclick: async () => {
+          msg.replaceChildren();
+          const vals = ins.map((i) => i.value.trim());
+          if (vals.some((v) => v && !/^https:\/\//i.test(v))) return msg.append(h('div', { class: 'msg err' }, 'Each link must start with https://'));
+          try { await SB.upsert('settings', LINK_KEYS.map(([k], i) => ({ key: k, value: vals[i] })), 'key'); msg.append(h('div', { class: 'msg ok' }, 'Links saved. The website and the app use them in "Connect with us".')); } catch (e) { err(msg, e); }
+        } }, 'Save links');
+        box.replaceChildren(...LINK_KEYS.map(([, l], i) => field(l, ins[i])), msg, save);
+      }, (e) => err(box, e));
+      return h('div', { class: 'card' }, h('h3', {}, 'Connect with us links'), box);
+    }
+    draw();
+    return h('div', {}, h('h2', {}, 'Website content'), body);
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -1979,12 +2122,12 @@ body.viewing{overflow:hidden}
     const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
-    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['notices', 'Notices'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
       : p.role === 'teacher' ? [].concat(state.teacher && (state.teacher.perms || []).includes('material') ? [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['profile', 'Profile']])
       : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
