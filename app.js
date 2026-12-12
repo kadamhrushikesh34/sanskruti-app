@@ -328,7 +328,11 @@ body.viewing{overflow:hidden}
     const std = h('select', { id: 'at_std' }, h('option', { value: '' }, 'Select class'), allowed.map((s) => h('option', { value: s }, stdLabel(s))));
     const day = h('input', { id: 'at_day', type: 'date', value: todayIso(), max: todayIso() });
     const box = h('div', {}, h('div', { class: 'msg info' }, 'Select a class to mark attendance.'));
-    let students = [], marks = {}, holiday = null, hadSaved = false, busy = false;
+    let students = [], marks = {}, holiday = null, hadSaved = false, busy = false, saved = {};
+    const absBox = h('div', {}), instBox = h('div', {});
+    const WEEKDAYS = ['रविवार', 'सोमवार', 'मंगळवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];
+    const dayName = (iso) => WEEKDAYS[new Date(iso + 'T00:00:00').getDay()];
+    const clsMr = (s) => (s === 'MSCIT' ? 'MS-CIT' : 'इयत्ता ' + s);
 
     function note(kind, text) { return h('div', { class: 'msg ' + kind, style: 'margin-top:10px' }, text); }
     function count() { let pr = 0, ab = 0; students.forEach((s) => (marks[s.id] === 'A' ? ab++ : pr++)); return [pr, ab]; }
@@ -353,6 +357,7 @@ body.viewing{overflow:hidden}
           h('button', { class: 'seg-p' + (marks[s.id] !== 'A' ? ' on' : ''), onclick: () => { marks[s.id] = 'P'; draw(); } }, 'P'),
           h('button', { class: 'seg-a' + (marks[s.id] === 'A' ? ' on' : ''), onclick: () => { marks[s.id] = 'A'; draw(); } }, 'A'))))));
       parts.push(h('button', { class: 'btn gold', id: 'at_save', disabled: busy, onclick: save }, 'Save attendance'));
+      parts.push(absBox);
       if (isDir) parts.push(h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn line', onclick: askHoliday }, 'Mark this day as a holiday')));
       box.replaceChildren(...parts, ...(msgEl ? [msgEl] : []));
     }
@@ -364,14 +369,14 @@ body.viewing{overflow:hidden}
       box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
       try {
         const [st, at, ho] = await Promise.all([
-          SB.select('students?select=id,roll_no,full_name&status=eq.active&standard=eq.' + encodeURIComponent(std.value) + '&order=roll_no.asc'),
+          SB.select('students?select=id,roll_no,full_name,gender&status=eq.active&standard=eq.' + encodeURIComponent(std.value) + '&order=roll_no.asc'),
           SB.select('attendance?select=student_id,status&day=eq.' + day.value),
           SB.select('holidays?select=day,note&day=eq.' + day.value)]);
         students = st || []; marks = {}; hadSaved = false; holiday = (ho && ho[0]) || null;
         const ids = new Set(students.map((s) => s.id));
         (at || []).forEach((r) => { if (ids.has(r.student_id)) { marks[r.student_id] = r.status; hadSaved = true; } });
         students.forEach((s) => { if (!marks[s.id]) marks[s.id] = 'P'; });
-        draw();
+        saved = Object.assign({}, marks); draw(); loadAbsent();
       } catch (e) { box.replaceChildren(note('err', errText(e))); }
     }
     async function save() {
@@ -379,7 +384,7 @@ body.viewing{overflow:hidden}
       try {
         await SB.upsert('attendance', students.map((s) => ({ student_id: s.id, day: day.value, status: marks[s.id] === 'A' ? 'A' : 'P', marked_by: SB.userId })), 'student_id,day');
         hadSaved = true; busy = false; const [pr, ab] = count();
-        draw(note('ok', 'Saved for ' + fmtDay(day.value) + ': ' + pr + ' present, ' + ab + ' absent.'));
+        saved = Object.assign({}, marks); draw(note('ok', 'Saved for ' + fmtDay(day.value) + ': ' + pr + ' present, ' + ab + ' absent.')); loadAbsent();
       } catch (e) { busy = false; draw(note('err', errText(e))); }
     }
     function askHoliday() {
@@ -390,10 +395,56 @@ body.viewing{overflow:hidden}
           try { await SB.remove('attendance?day=eq.' + day.value); await SB.upsert('holidays', [{ day: day.value, note: why.value.trim() || null }], 'day'); load(); } catch (e) { alert(errText(e)); } } }, 'Yes, mark holiday'),
           h('button', { class: 'btn line', onclick: () => draw() }, 'Cancel'))));
     }
+    // the absent students of the saved day, each with a ready Marathi WhatsApp message for the parent
+    async function loadAbsent() {
+      absBox.replaceChildren();
+      const ab = students.filter((s) => saved[s.id] === 'A');
+      if (!hadSaved || holiday || !ab.length) return;
+      absBox.replaceChildren(h('div', { class: 'msg info', style: 'margin-top:12px' }, 'Loading parents...'));
+      let cs = []; try { cs = (await SB.select('student_contacts?select=student_id,mobile,parent_mobile,parent_name&student_id=in.(' + ab.map((s) => s.id).join(',') + ')')) || []; } catch (e) { cs = []; }
+      const cm = {}; cs.forEach((c) => { cm[c.student_id] = c; });
+      const mine = std.value;
+      const link = (s) => {
+        const c = cm[s.id]; const n = c && (c.parent_mobile || c.mobile); if (!n) return null;
+        const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', आपला पाल्य ' + s.full_name + ' (' + clsMr(mine) + ') दिनांक ' + fmtDay(day.value) + ' (' + dayName(day.value) + ') रोजी क्लासला ' + (s.gender === 'F' ? 'उपस्थित नव्हती' : 'उपस्थित नव्हता') + '. कृपया कारण कळवावे. - संस्कृती क्लासेस, सोमठाणे';
+        return h('a', { class: 'btn line', href: 'https://wa.me/91' + n + '?text=' + encodeURIComponent(t), target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:6px 10px' }, 'Send to parent');
+      };
+      absBox.replaceChildren(h('div', { class: 'card', style: 'margin-top:12px' }, h('h3', {}, 'Absent on ' + fmtDay(day.value) + ': ' + ab.length),
+        h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, cs.length ? 'Each button opens WhatsApp with a ready Marathi message for the parent. You only press Send.' : 'The parent numbers are not available to you.'),
+        ab.map((s) => h('div', { class: 'att-row' }, h('span', { class: 'att-roll' }, s.roll_no), h('span', { class: 'att-name' }, s.full_name), link(s)))));
+    }
+    // Director: one message with every absent student of the whole institute for the chosen date
+    function resetInst() {
+      instBox.replaceChildren(h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn line', id: 'at_inst', onclick: instList }, 'Absent list of the whole institute for this date')));
+    }
+    async function instList() {
+      if (!day.value) return instBox.replaceChildren(note('err', 'Please choose a date.'));
+      instBox.replaceChildren(h('div', { class: 'msg info', style: 'margin-top:14px' }, 'Loading...'));
+      try {
+        const [rows, ho, st] = await Promise.all([SB.select('attendance?select=status,students(roll_no,full_name,standard)&day=eq.' + day.value), SB.select('holidays?select=note&day=eq.' + day.value), SB.select('settings?select=value&key=eq.director_mobile')]);
+        const num = String((st && st[0] && st[0].value) || '9623215466').replace(/\D/g, '').slice(-10);
+        const head = 'संस्कृती क्लासेस, सोमठाणे\nगैरहजर यादी\nदिनांक: ' + fmtDay(day.value) + ' (' + dayName(day.value) + ')\n';
+        let text;
+        if (ho && ho[0]) text = head + '\nया दिवशी सुट्टी होती' + (ho[0].note ? ': ' + ho[0].note : '') + '.';
+        else if (!rows || !rows.length) text = null;
+        else {
+          const abs = rows.filter((r) => r.status === 'A' && r.students), by = {};
+          abs.forEach((r) => { (by[r.students.standard] = by[r.students.standard] || []).push(r.students); });
+          const lines = STDS.filter((s) => by[s]).map((s) => clsMr(s) + ' (' + by[s].length + ')\n' + by[s].sort((x, y) => String(x.roll_no).localeCompare(String(y.roll_no), undefined, { numeric: true })).map((x) => x.roll_no + ' ' + x.full_name).join('\n'));
+          text = head + '\n' + (lines.length ? lines.join('\n\n') + '\n\nएकूण गैरहजर: ' + abs.length : 'सर्व विद्यार्थी उपस्थित होते.');
+        }
+        if (!text) return instBox.replaceChildren(h('div', { class: 'msg info', style: 'margin-top:14px' }, 'No attendance has been saved for ' + fmtDay(day.value) + ' yet.'));
+        const copied = h('span', { style: 'color:var(--muted);margin-left:8px' });
+        instBox.replaceChildren(h('div', { class: 'card', style: 'margin-top:14px' }, h('h3', {}, 'Whole institute, ' + fmtDay(day.value)),
+          h('pre', { style: 'white-space:pre-wrap;font-family:inherit;margin:0 0 10px;background:var(--bg);padding:10px;border-radius:8px' }, text),
+          h('div', { class: 'row' }, h('a', { class: 'btn gold', href: 'https://wa.me/91' + num + '?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Send to my WhatsApp'),
+            h('button', { class: 'btn line', onclick: async () => { try { await navigator.clipboard.writeText(text); copied.textContent = 'Copied.'; } catch (e) { copied.textContent = 'Please select the text and copy it.'; } } }, 'Copy text'), copied)));
+      } catch (e) { instBox.replaceChildren(note('err', errText(e))); }
+    }
     async function removeHoliday() { try { await SB.remove('holidays?day=eq.' + day.value); load(); } catch (e) { alert(errText(e)); } }
 
-    std.addEventListener('change', load); day.addEventListener('change', load);
-    return h('div', {}, h('h2', {}, 'Attendance'), h('div', { class: 'row', style: 'margin-bottom:8px' }, h('div', { style: 'flex:1;min-width:150px' }, std), h('div', { style: 'flex:1;min-width:150px' }, day)), box);
+    std.addEventListener('change', load); day.addEventListener('change', () => { load(); resetInst(); }); if (isDir) resetInst();
+    return h('div', {}, h('h2', {}, 'Attendance'), h('div', { class: 'row', style: 'margin-bottom:8px' }, h('div', { style: 'flex:1;min-width:150px' }, std), h('div', { style: 'flex:1;min-width:150px' }, day)), box, instBox);
   }
 
   // Student: own attendance, month by month
