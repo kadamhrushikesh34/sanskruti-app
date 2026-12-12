@@ -30,10 +30,13 @@
       if (!r.ok) throw await fail(r);
       save(fromToken(await r.json()));
     },
+    get userId() { return session && session.user_id; },
     signOut() { save(null); },
     changePassword: (password) => call('/auth/v1/user', { method: 'PUT', body: { password } }),
     select: (path) => call('/rest/v1/' + path),
     insert: (table, row) => call('/rest/v1/' + table, { method: 'POST', body: row, headers: { Prefer: 'return=representation' } }),
+    upsert: (table, rows, conflict) => call('/rest/v1/' + table + '?on_conflict=' + conflict, { method: 'POST', body: rows, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } }),
+    remove: (path) => call('/rest/v1/' + path, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }),
     update: (path, row) => call('/rest/v1/' + path, { method: 'PATCH', body: row, headers: { Prefer: 'return=representation' } }),
     rpc: (name, args) => call('/rest/v1/rpc/' + name, { method: 'POST', body: args || {} }),
     action: (body) => call('/functions/v1/' + C.ADMIN_FUNCTION, { method: 'POST', body })
