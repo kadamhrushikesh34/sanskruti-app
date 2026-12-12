@@ -39,11 +39,11 @@
 
   // ---- shell ----
   function shell(content, navItems) {
-    root.replaceChildren(
+    root.replaceChildren(...[
       h('header', { class: 'top' }, h('img', { src: 'logo.png', alt: '' }), h('div', {}, h('b', {}, 'SANSKRUTI CLASSES'), h('small', {}, 'Somthane  |  Moto to Give Best Education'))),
       navItems ? h('nav', { class: 'bar' }, navItems.map(([id, label]) => h('button', { class: state.tab === id ? 'on' : '', onclick: () => { state.tab = id; render(); } }, label))) : null,
       h('main', {}, content)
-    );
+    ].filter(Boolean));
   }
 
   // ---- login ----
