@@ -1913,12 +1913,54 @@ body.viewing{overflow:hidden}
     return h('div', {}, h('h2', {}, 'Student details'), h('div', { class: 'grid' }, field('Class', std), field('Show', stat)), box);
   }
 
+  // ---- Notices: the Director (and teachers with the messages right) post; everyone in the class sees them on Home ----
+  function noticeCard(n, extra) {
+    const wa = 'https://wa.me/?text=' + encodeURIComponent('*' + n.title + '*\n' + n.body + '\n- संस्कृती क्लासेस, सोमठाणे');
+    return h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, n.title), h('span', { class: 'pill' }, n.standard ? stdLabel(n.standard) : 'Everyone')),
+      h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, fmtDay(String(n.created_at).slice(0, 10))), h('div', { style: 'white-space:pre-wrap' }, n.body),
+      state.profile.role === 'student' ? null : h('div', { class: 'row', style: 'margin-top:8px' }, h('a', { class: 'btn line', href: wa, target: '_blank', rel: 'noopener' }, 'Share on WhatsApp'), extra || null));
+  }
+  function noticesScreen() {
+    const p = state.profile, isDir = p.role === 'director';
+    const allowed = isDir ? STDS : staffStds(STDS);
+    const title = h('input', { id: 'nt_title', maxlength: '120', placeholder: 'Heading, for example Holiday on Monday' });
+    const body = h('textarea', { id: 'nt_body', rows: '4', maxlength: '1000', placeholder: 'Write the notice' });
+    const std = h('select', { id: 'nt_std' }, isDir || !(state.teacher && state.teacher.standards && state.teacher.standards.length) ? h('option', { value: '' }, 'Everyone') : null, allowed.map((s) => h('option', { value: s }, stdLabel(s))));
+    const msg = h('div', {}), list = h('div', {});
+    async function load() {
+      list.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const rows = await SB.select('notices?select=*&order=created_at.desc&limit=30');
+        list.replaceChildren(...(rows && rows.length ? rows.map((n) => noticeCard(n, isDir ? h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this notice?')) return; try { await SB.remove('notices?id=eq.' + n.id); load(); } catch (e) { msg.replaceChildren(h('div', { class: 'msg err' }, errText(e))); } } }, 'Delete') : null)) : [h('div', { class: 'msg info' }, 'No notices yet.')]));
+      } catch (e) { list.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    const post = h('button', { class: 'btn gold', onclick: async () => {
+      msg.replaceChildren();
+      if (title.value.trim().length < 3) return msg.append(h('div', { class: 'msg err' }, 'Please write a heading.'));
+      if (body.value.trim().length < 3) return msg.append(h('div', { class: 'msg err' }, 'Please write the notice.'));
+      post.disabled = true;
+      try { await SB.insert('notices', [{ title: title.value.trim(), body: body.value.trim(), standard: std.value || null, created_by: SB.userId }]); title.value = ''; body.value = ''; msg.append(h('div', { class: 'msg ok' }, 'The notice is posted. Students of the class see it on their Home screen.')); load(); }
+      catch (e) { msg.append(h('div', { class: 'msg err' }, errText(e))); }
+      post.disabled = false;
+    } }, 'Post notice');
+    load();
+    return h('div', {}, h('h2', {}, 'Notices'), h('div', { class: 'card' }, field('Heading', title), field('Notice', body), field('For', std), msg, post), h('h3', {}, 'Posted notices'), list);
+  }
+  // the latest notices on the Home screen (empty list when the person may not read any)
+  function homeNotices() {
+    const box = h('div', {});
+    SB.select('notices?select=*&order=created_at.desc&limit=5').then((rows) => {
+      if (rows && rows.length) box.replaceChildren(h('h3', { style: 'margin:14px 0 6px' }, 'Notices'), ...rows.map((n) => noticeCard(n)));
+    }, () => {});
+    return box;
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
     return h('div', {}, h('div', { class: 'card' }, h('h2', { style: 'margin:0 0 4px' }, 'Welcome, ' + name), h('p', { style: 'margin:0;color:var(--muted)' }, p.role === 'director' ? 'Director' : p.role === 'teacher' ? 'Teacher' : 'Student')),
       h('div', { class: 'card' }, h('h3', {}, 'Batch timings'), h('p', { style: 'margin:0' }, 'Std 5 to 10: Evening 4:00 PM to 7:00 PM'), h('p', { style: 'margin:4px 0 0' }, 'MS-CIT: Morning 7:00 AM to 7:00 PM')),
-      h('div', { class: 'msg info' }, 'More sections (results, fees, study material) are being added.'));
+      homeNotices());
   }
   function profileScreen() {
     const p = state.profile;
@@ -1937,12 +1979,12 @@ body.viewing{overflow:hidden}
     const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
-    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? (state.teacher && (state.teacher.perms || []).includes('material') ? [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['profile', 'Profile']] : [['profile', 'Profile']])
+    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['notices', 'Notices'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+      : p.role === 'teacher' ? [].concat(state.teacher && (state.teacher.perms || []).includes('material') ? [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['profile', 'Profile']])
       : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
