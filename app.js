@@ -769,7 +769,7 @@
           if (same && same.length) { btn.disabled = false; return fail('An exam with this name and date already exists for this class. Delete it first or use a different name.'); }
           const ex = await SB.insert('exams', [{ standard: std.value, exam_type: type.value, title: title.value.trim(), chapter: type.value === 'Chapter test' ? (chapter.value.trim() || null) : null, exam_date: date.value, created_by: SB.userId }]);
           examId = ex[0].id;
-          await SB.insert('exam_subjects', subjects.map((sj) => ({ exam_id: examId, subject: sj.name, out_of: sj.out })));
+          await SB.insert('exam_subjects', subjects.map((sj, k) => ({ exam_id: examId, subject: sj.name, out_of: sj.out, pos: k })));
           const mrows = [];
           used.forEach((r) => subjects.forEach((sj) => { const c = r.cells[sj.i]; if (c.v == null && !c.ab) return; mrows.push({ exam_id: examId, student_id: r.st.id, subject: sj.name, marks: c.ab ? null : c.v, absent: c.ab }); }));
           for (let i = 0; i < mrows.length; i += 300) await SB.upsert('marks', mrows.slice(i, i + 300), 'exam_id,student_id,subject');
@@ -807,7 +807,7 @@
       const out = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
       (async () => {
         try {
-          const [subs, marks, studs] = await Promise.all([SB.select('exam_subjects?select=subject,out_of&exam_id=eq.' + ex.id + '&order=subject.asc'), SB.select('marks?select=student_id,subject,marks,absent&exam_id=eq.' + ex.id), loadStudents(ex.standard)]);
+          const [subs, marks, studs] = await Promise.all([SB.select('exam_subjects?select=subject,out_of&exam_id=eq.' + ex.id + '&order=pos.asc,subject.asc'), SB.select('marks?select=student_id,subject,marks,absent&exam_id=eq.' + ex.id), loadStudents(ex.standard)]);
           let contacts = {}; try { (await SB.select('student_contacts?select=student_id,mobile,parent_mobile,parent_name') || []).forEach((c) => { contacts[c.student_id] = c; }); } catch (e) { contacts = {}; }
           draw(subs || [], marks || [], studs || [], contacts);
         } catch (e) { out.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
