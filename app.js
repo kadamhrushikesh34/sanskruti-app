@@ -95,6 +95,7 @@ body.viewing{overflow:hidden}
 `;
   document.head.append(extraCss);
   const STDS = ['5', '6', '7', '8', '9', '10', 'MSCIT'];
+  const staffStds = (list) => { const t = state.teacher; return state.profile && state.profile.role === 'teacher' && t && t.standards && t.standards.length ? list.filter((s) => t.standards.includes(s)) : list; };
   const stdLabel = (s) => (s === 'MSCIT' ? 'MS-CIT' : 'Std ' + s);
   const MEDIUMS = ['Marathi medium', 'Semi-English medium', 'English medium'];
   const RULES = ['Students must maintain discipline within the coaching premises.', 'Regular attendance is mandatory; leave must be informed in advance.', 'Any damage to institute property will be chargeable.', 'Students must complete assignments and tests as per schedule.', 'Use of mobile phones is strictly prohibited during class hours.', 'The coaching institute reserves the right to expel any student for misconduct.', 'Late payment of fees may result in additional charges'];
@@ -1099,7 +1100,7 @@ body.viewing{overflow:hidden}
   const MODES = [['none', 'View only (no download)'], ['all', 'All students of the class can download'], ['selected', 'Only the students I select can download']];
 
   function materialScreen(cfg) {
-    const p = state.profile, isDir = p.role === 'director', isStu = p.role === 'student';
+    const p = state.profile, isDir = p.role === 'director', isStu = p.role === 'student', isStaff = isDir || p.role === 'teacher';
     const box = h('div', {}), bar = h('div', { class: 'row', style: 'margin-bottom:10px' });
     const nav = { std: null, medium: null, subject: null }; let mode = 'browse', me = null, rows = [], loaded = false;
     const catQuery = 'category=in.(' + cfg.cats.map((c) => encodeURIComponent('"' + c + '"')).join(',') + ')';
@@ -1113,7 +1114,7 @@ body.viewing{overflow:hidden}
 
     function crumbs() {
       const parts = [];
-      if (isDir && nav.std) parts.push(['Classes', () => go({ std: null, medium: null, subject: null })]);
+      if (isStaff && nav.std) parts.push(['Classes', () => go({ std: null, medium: null, subject: null })]);
       if (nav.std) parts.push([stdLabel(nav.std), () => go({ medium: null, subject: null })]);
       if (nav.medium) parts.push([nav.medium, () => go({ subject: null })]);
       if (nav.subject) parts.push([nav.subject, null]);
@@ -1122,13 +1123,13 @@ body.viewing{overflow:hidden}
     const folder = (label, n, fn) => h('button', { class: 'pick folder', onclick: fn }, h('b', {}, label), h('span', { style: 'color:var(--muted);margin-left:8px' }, n + (n === 1 ? ' file' : ' files')));
 
     function draw() {
-      bar.replaceChildren(...(isDir ? [['browse', 'Browse'], ['upload', 'Upload files']].map(([id, l]) => h('button', { class: 'btn ' + (mode === id ? '' : 'line'), onclick: () => { mode = id; draw(); } }, l)) : []));
+      bar.replaceChildren(...(isStaff ? [['browse', 'Browse'], ['upload', 'Upload files']].map(([id, l]) => h('button', { class: 'btn ' + (mode === id ? '' : 'line'), onclick: () => { mode = id; draw(); } }, l)) : []));
       box.replaceChildren(mode === 'upload' ? uploadForm() : browse());
     }
     function browse() {
       const out = h('div', {}, crumbs());
       if (!nav.std) {
-        STDS.forEach((s) => out.append(h('button', { class: 'pick folder', onclick: () => go({ std: s, medium: null, subject: null }) }, h('b', {}, stdLabel(s)))));
+        staffStds(STDS).forEach((s) => out.append(h('button', { class: 'pick folder', onclick: () => go({ std: s, medium: null, subject: null }) }, h('b', {}, stdLabel(s)))));
         return out;
       }
       if (nav.std !== 'MSCIT' && !nav.medium) {
@@ -1148,7 +1149,7 @@ body.viewing{overflow:hidden}
     }
 
     function fileCard(m, holder) {
-      const dl = isDir || m.download_mode === 'all', needCheck = !isDir && m.download_mode === 'selected';
+      const dl = isStaff || m.download_mode === 'all', needCheck = !isStaff && m.download_mode === 'selected';
       const btns = h('div', { class: 'row', style: 'margin-top:8px' }), extra = h('div', {});
       const card = h('div', { class: 'card' }, h('b', {}, m.title), h('div', { style: 'color:var(--muted);font-size:13px;margin-top:2px' }, [m.category, m.chapter].filter(Boolean).join('  |  ') + (isDir ? '  |  ' + (m.download_mode === 'all' ? 'All can download' : m.download_mode === 'selected' ? 'Selected can download' : 'View only') : '')), btns, extra);
       const mk = (canDl) => {
@@ -1195,7 +1196,7 @@ body.viewing{overflow:hidden}
     }
 
     function uploadForm() {
-      const std = h('select', { id: 'mu_std' }, h('option', { value: '' }, 'Select class'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+      const std = h('select', { id: 'mu_std' }, h('option', { value: '' }, 'Select class'), staffStds(STDS).map((s) => h('option', { value: s }, stdLabel(s))));
       const subj = h('select', { id: 'mu_subj' });
       const fillSubj = () => { const keep = subj.value; subj.replaceChildren(h('option', { value: '' }, 'Select subject'), ...subjectsFor(std.value || nav.std).map((s) => h('option', { value: s }, s))); if (subjectsFor(std.value || nav.std).includes(keep)) subj.value = keep; };
       const cat = h('select', { id: 'mu_cat' }, cfg.cats.map((c) => h('option', { value: c }, c)));
@@ -1250,7 +1251,8 @@ body.viewing{overflow:hidden}
 
   // ---- Test Series ----
   const QTYPES = ['MCQ', 'Odd one out', 'Correlation', 'True/False'];
-  const TS_STDS = ['5', '6', '7', '8', '9', '10'];
+  const TS_ALL = ['5', '6', '7', '8', '9', '10'];
+  const tsStds = () => staffStds(TS_ALL);
   const LET = ['A', 'B', 'C', 'D'];
   const gradeOf = (p) => (p >= 90 ? 'A+' : p >= 80 ? 'A' : p >= 70 ? 'B+' : p >= 60 ? 'B' : p >= 50 ? 'C' : p >= 40 ? 'D' : 'E');
   const GRADE_NOTE = { 'A+': 'Excellent work. Keep it up.', A: 'Very good. A little more practice will make it perfect.', 'B+': 'Good. Revise the weaker chapters.', B: 'Good effort. Revise the weaker chapters.', C: 'Average. Focus on your weaker areas and ask us your doubts.', D: 'Below average. Please practise more and meet your teacher.', E: 'Needs attention. Please meet your teacher and revise the chapters.' };
@@ -1325,12 +1327,12 @@ body.viewing{overflow:hidden}
     return root;
   }
   const mediumSel = (id) => h('select', { id }, MEDIUMS.map((m) => h('option', { value: m }, m)));
-  const stdSel = (id) => h('select', { id }, TS_STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+  const stdSel = (id) => h('select', { id }, tsStds().map((s) => h('option', { value: s }, stdLabel(s))));
   const subjSel = (id) => h('select', { id });
   function fillSubj2(sel, std) { sel.replaceChildren(...subjectsFor(std).map((s) => h('option', { value: s }, s))); }
 
   async function importTab(box) {
-    const std = stdSel('ti_std'); std.value = '10'; const subj = subjSel('ti_subj'), chapter = h('input', { id: 'ti_chapter', placeholder: 'e.g. Real numbers (only if the file has no Chapter column)' });
+    const std = stdSel('ti_std'); std.value = std.querySelector('option[value="10"]') ? '10' : std.options[0].value; const subj = subjSel('ti_subj'), chapter = h('input', { id: 'ti_chapter', placeholder: 'e.g. Real numbers (only if the file has no Chapter column)' });
     const mcs = MEDIUMS.map((md) => h('input', { type: 'checkbox', value: md })); mcs[2].checked = true;
     const file = h('input', { id: 'ti_file', type: 'file', accept: '.xlsx,.csv,.txt' }), out = h('div', {}), msg = h('div', {});
     const say = (k, t) => msg.replaceChildren(t ? h('div', { class: 'msg ' + k }, t) : '');
@@ -1384,7 +1386,7 @@ body.viewing{overflow:hidden}
   }
 
   async function bankTab(box) {
-    const std = stdSel('tb_std'), med = mediumSel('tb_med'), list = h('div', {}); std.value = '10'; med.value = 'English medium';
+    const std = stdSel('tb_std'), med = mediumSel('tb_med'), list = h('div', {}); std.value = std.querySelector('option[value="10"]') ? '10' : std.options[0].value; med.value = 'English medium';
     let confirming = null;
     async function load() {
       list.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
@@ -1408,7 +1410,7 @@ body.viewing{overflow:hidden}
 
   async function createTab(box, go) {
     const std = stdSel('tc_std'), med = mediumSel('tc_med'), subj = subjSel('tc_subj'), count = h('input', { id: 'tc_count', type: 'number', min: '1', value: '50' }), mins = h('input', { id: 'tc_min', type: 'number', min: '1', value: '60' }), title = h('input', { id: 'tc_title', placeholder: 'Leave empty for an automatic title' });
-    std.value = '10'; med.value = 'English medium'; fillSubj2(subj, std.value);
+    std.value = std.querySelector('option[value="10"]') ? '10' : std.options[0].value; med.value = 'English medium'; fillSubj2(subj, std.value);
     const chBox = h('div', {}), msg = h('div', {}); let chs = [], allBox = null, boxes = [];
     async function loadCh() {
       chBox.replaceChildren(h('div', { class: 'msg info' }, 'Loading chapters...'));
@@ -1447,7 +1449,7 @@ body.viewing{overflow:hidden}
   }
 
   async function testsTab(box, go) {
-    const stdF = h('select', { id: 'tt_std' }, h('option', { value: '' }, 'All classes'), TS_STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+    const stdF = h('select', { id: 'tt_std' }, h('option', { value: '' }, 'All classes'), tsStds().map((s) => h('option', { value: s }, stdLabel(s))));
     const list = h('div', {}); let rows = [], confirming = null, names = true;
     const namesBox = h('input', { type: 'checkbox', id: 'tt_names' });
     function draw() {
@@ -1913,7 +1915,7 @@ body.viewing{overflow:hidden}
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
     state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['teachers', 'Teachers'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [['profile', 'Profile']]
+      : p.role === 'teacher' ? (state.teacher && (state.teacher.perms || []).includes('material') ? [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['profile', 'Profile']] : [['profile', 'Profile']])
       : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
