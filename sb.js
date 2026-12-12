@@ -39,6 +39,18 @@
     remove: (path) => call('/rest/v1/' + path, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }),
     update: (path, row) => call('/rest/v1/' + path, { method: 'PATCH', body: row, headers: { Prefer: 'return=representation' } }),
     rpc: (name, args) => call('/rest/v1/rpc/' + name, { method: 'POST', body: args || {} }),
+    async upload(bucket, path, file) {
+      const t = await token();
+      const r = await fetch(C.SUPABASE_URL + '/storage/v1/object/' + bucket + '/' + path.split('/').map(encodeURIComponent).join('/'), { method: 'POST', headers: { apikey: C.PUBLISHABLE_KEY, Authorization: 'Bearer ' + t, 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' }, body: file });
+      if (!r.ok) throw await fail(r);
+    },
+    async fileBlob(bucket, path) {
+      const t = await token();
+      const r = await fetch(C.SUPABASE_URL + '/storage/v1/object/authenticated/' + bucket + '/' + path.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: C.PUBLISHABLE_KEY, Authorization: 'Bearer ' + t } });
+      if (!r.ok) throw await fail(r);
+      return r.blob();
+    },
+    removeFiles: (bucket, paths) => call('/storage/v1/object/' + bucket, { method: 'DELETE', body: { prefixes: paths } }),
     action: (body) => call('/functions/v1/' + C.ADMIN_FUNCTION, { method: 'POST', body })
   };
 })();
