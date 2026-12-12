@@ -29,6 +29,26 @@
 .rc-sig{display:flex;justify-content:space-between;align-items:flex-end;margin:26px 50px 0}
 .rc-stampbox{text-align:center}.rc-stampbox img{width:120px;height:auto;opacity:.95}.rc-paid{font-family:Arial,sans-serif;font-weight:700;color:#166534;letter-spacing:2px;margin-top:4px;font-size:13px}
 .rc-signbox{text-align:center;font-family:Arial,sans-serif;font-size:13px;min-width:190px}.rc-signbox img{width:150px;height:auto}.rc-line{border-top:1px solid #333;margin:2px 0 4px}
+.af-doc{display:flex;flex-direction:column;gap:14px;flex:none}
+.af{width:794px;height:1120px;box-sizing:border-box;padding:20px;background:#fff;color:#111;font-family:Georgia,'Times New Roman',serif;flex:none;border:1px solid #ccc}
+.af-frame{border:5px solid #1a1a1a;height:100%;box-sizing:border-box;position:relative;overflow:hidden}
+.af-head{display:flex;align-items:center;gap:18px;padding:18px 26px 6px}.af-head img{width:100px;height:auto}
+.af-title{flex:1;text-align:center}.af-title b{display:block;font-size:44px;letter-spacing:1px;line-height:1.05}.af-title span{font-size:20px}
+.af-rule{height:9px;background:#b9b9b9;margin:8px 26px;border-radius:2px}
+.af-addr{white-space:pre;display:flex;align-items:center;justify-content:center;gap:10px;font-family:Arial,sans-serif;font-weight:700;font-size:19px;padding-bottom:10px}
+.af-pin{width:26px;height:26px;border-radius:50%;background:#111;position:relative;flex:none}.af-pin:after{content:"";position:absolute;left:9px;top:8px;width:8px;height:8px;border-radius:50%;background:#fff}
+.af-bar{white-space:pre;background:#111;color:#fff;font-family:Arial,sans-serif;font-weight:700;font-size:19px;padding:7px 14px;text-align:center}
+.af-pill{display:inline-block;border:2px solid #111;border-radius:12px;padding:3px 22px;font-family:Arial,sans-serif;font-weight:700;font-size:21px}
+.af-date{font-family:Arial,sans-serif;font-weight:700;font-size:15px;margin-left:34px}
+.af-sec{text-align:center;font-weight:700;font-size:21px;margin:18px 0 10px;letter-spacing:.3px}
+.af-row{display:flex;align-items:flex-end;gap:8px;margin:0 36px 15px;font-size:18px}
+.af-row:before{content:"";width:4px;height:17px;background:#111;flex:none;margin-bottom:3px}
+.af-row .l{white-space:nowrap}.af-row .v{flex:1;border-bottom:1.5px dotted #333;min-height:22px;font-family:Arial,sans-serif;font-size:16px;font-weight:700;padding:0 4px 1px;min-width:0;overflow-wrap:anywhere}
+.af-rules{border:3px solid #111;margin:22px 46px;padding:12px 28px 14px}.af-rules h4{text-align:center;font-size:28px;margin:0 0 12px}.af-rules p{margin:0 0 11px;font-size:15px;line-height:1.25}
+.af-div{height:9px;background:#111;margin-top:30px}
+.af-decl{padding:12px 54px}.af-decl b{font-family:Arial,sans-serif;font-size:15px}.af-decl p{font-size:17px;line-height:2.25;text-align:justify;margin:12px 0}
+.af-decl .nm{display:inline-block;min-width:330px;border-bottom:1.5px dotted #333;font-family:Arial,sans-serif;font-weight:700;font-size:16px;text-align:center}
+.af-sig{font-size:22px;margin:38px 0 0}.af-thanks{position:absolute;right:34px;bottom:26px;font-family:'Brush Script MT','Segoe Script','Lucida Handwriting',cursive;font-size:44px;font-weight:700;line-height:.95;transform:rotate(-8deg);text-align:center}
 .rc-foot{position:absolute;left:0;right:0;bottom:0;background:#166534;color:#fff;text-align:center;padding:12px;font-style:italic;font-size:15px}
 #printArea{display:none}
 @media print{
@@ -36,12 +56,25 @@
   :root{padding:0!important}
   body{background:#fff!important;padding:0!important}
   #printArea{display:block}
+  #printArea .af-doc{zoom:1!important;display:block}
+  #printArea .af{width:210mm;height:296mm;border:0;margin:0;overflow:hidden;break-after:page;page-break-after:always}
+  #printArea .af:last-child{break-after:auto;page-break-after:auto}
   #printArea .rcpt{zoom:1!important;border:0;width:210mm;height:296mm;min-height:0;margin:0;overflow:hidden}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #printArea .tbl th{position:static}
 }
 
 .top-badge{background:var(--gold);color:#231a05;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;margin-left:6px;white-space:nowrap}
+
+.crumbs{margin:0 0 10px;color:var(--muted)}.crumbs a{color:var(--navy);font-weight:600}
+.folder{font-size:16px}
+.picker{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff;padding:4px}.pk-row{display:flex;gap:10px;align-items:center;padding:6px;margin:0;color:var(--ink);border-bottom:1px solid var(--line)}.pk-row:last-child{border-bottom:0}.pk-row input{width:auto}
+body.viewing{overflow:hidden}
+.viewer{position:fixed;inset:0;z-index:50;background:#3b3f4a;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none}
+.viewer-top{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--navy);color:#fff}.viewer-top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45%}
+.viewer-body{flex:1;overflow:auto;padding:8px;-webkit-overflow-scrolling:touch}
+.viewer .pg{margin:0 auto 10px;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.4)}.viewer .pg canvas{display:block}
+.viewer-msg{color:#fff;text-align:center;padding:40px 16px}.viewer-img{display:block;max-width:100%;margin:0 auto}
 `;
   document.head.append(extraCss);
   const STDS = ['5', '6', '7', '8', '9', '10', 'MSCIT'];
@@ -79,7 +112,7 @@
   function shell(content, navItems) {
     root.replaceChildren(...[
       h('header', { class: 'top' }, h('img', { src: 'logo.png', alt: '' }), h('div', {}, h('b', {}, 'SANSKRUTI CLASSES'), h('small', {}, 'Somthane  |  Moto to Give Best Education'))),
-      navItems ? h('nav', { class: 'bar' }, navItems.map(([id, label]) => h('button', { class: state.tab === id ? 'on' : '', onclick: () => { state.tab = id; render(); } }, label))) : null,
+      navItems ? h('nav', { class: 'bar' }, navItems.map(([id, label, on]) => h('button', { class: (on === undefined ? state.tab === id : on) ? 'on' : '', onclick: () => { state.tab = id; render(); } }, label))) : null,
       h('main', {}, content)
     ].filter(Boolean));
   }
@@ -169,12 +202,16 @@
       if (!consent.checked) return msg.append(h('div', { class: 'msg err' }, 'The parent / guardian must agree to the declaration.'));
       const s = { academic_year: C.ACADEMIC_YEAR, consent: true };
       for (const k in f) if (f[k] && f[k].value !== '' && f[k].value != null) s[k] = typeof f[k].value === 'string' ? f[k].value.trim() : f[k].value;
+      const snap = { date: f.admission_date.value ? fmtDay(f.admission_date.value) : '', name: f.full_name.value.trim(), dob: fmtDay(f.dob.value), gender: f.gender.value === 'F' ? 'Female' : 'Male', address: f.address.value.trim(), mobile: f.mobile.value, email: f.email.value.trim(),
+        school: f.school.value.trim(), prev: f.prev_percentage.value.trim(), pname: f.parent_name.value.trim(), pmobile: f.parent_mobile.value, prel: f.parent_relation.value.trim(), palt: f.parent_alt_mobile.value,
+        std: stdLabel(f.standard.value), medium: f.standard.value === 'MSCIT' ? '' : f.medium.value, subjects: f.standard.value === 'MSCIT' ? 'MS-CIT' : f.subjects.value.trim(), batch: f.batch_timing.value.trim() };
       save.disabled = true; save.textContent = 'Saving...';
       try {
         const r = await SB.action({ action: 'admit', student: s });
         out.replaceChildren(h('div', { class: 'card', style: 'border:2px solid var(--ok)' }, h('h3', {}, 'Admission saved'),
           h('p', { class: 'big' }, r.student.roll_no), h('p', {}, r.student.full_name + ', ' + stdLabel(r.student.standard)),
-          h('div', { class: 'msg info' }, 'Login: Class + Roll number + mobile number. First password: first name (small letters) + date of birth as ddmmyyyy.')));
+          h('div', { class: 'msg info' }, 'Login: Class + Roll number + mobile number. First password: first name (small letters) + date of birth as ddmmyyyy.'),
+          h('button', { class: 'btn', style: 'margin-top:8px', onclick: () => openAdmissionForm(Object.assign({}, snap, { roll: r.student.roll_no })) }, 'Download admission form (PDF)')));
         msg.replaceChildren(); save.textContent = 'Save admission'; save.disabled = false; window.scrollTo(0, 0);
         for (const k in f) if (f[k] && !['admission_date'].includes(k)) f[k].value = ''; consent.checked = false;
       } catch (e) { save.disabled = false; save.textContent = 'Save admission'; msg.append(h('div', { class: 'msg err' }, errText(e))); }
@@ -191,6 +228,49 @@
       h('div', { class: 'card' }, h('h3', {}, 'Declaration'), h('p', {}, DECL), h('label', { class: 'check' }, consent, 'The parent / guardian agrees to the declaration above.'), msg, save));
   }
 
+  // ---- admission form PDF (same layout as the paper form, without the photo box) ----
+  function admissionFormNode(d) {
+    const row = (l, v) => h('div', { class: 'af-row' }, h('span', { class: 'l' }, l + ' :'), h('span', { class: 'v' }, v || ''));
+    const head = () => [
+      h('div', { class: 'af-head' }, h('img', { src: 'logo.png', alt: '' }), h('div', { class: 'af-title' }, h('b', {}, 'SANSKRUTI CLASSES'), h('span', {}, 'Moto to Give Best Education...'))),
+      h('div', { class: 'af-rule' }),
+      h('div', { class: 'af-addr' }, h('span', { class: 'af-pin' }), 'At.Post Somthane,  Tal. Sinnar, Dist. Nashik - 422103'),
+      h('div', { class: 'af-bar' }, 'Contact : Mr. Rushi Kadam Sir   9623215466 / 9579401530')];
+    const p1 = h('div', { class: 'af' }, h('div', { class: 'af-frame' }, ...head(),
+      h('div', { style: 'text-align:center;margin-top:12px' }, h('span', { class: 'af-pill' }, 'ADMISSION FORM'), h('span', { class: 'af-date' }, 'Date : ' + (d.date || ''))),
+      h('div', { class: 'af-sec' }, 'STUDENT INFORMATION'),
+      row('Full Name', d.name), row('Date of Birth', d.dob), row('Gender', d.gender), row('Address', d.address), row('Contact Number', d.mobile), row('Email ID', d.email), row('School Name', d.school), row('Previous Class Percentage/Grades', d.prev),
+      h('div', { class: 'af-sec' }, 'PARENT / GUARDIAN INFORMATION'),
+      row('Name', d.pname), row('Contact Number', d.pmobile), row('Relationship with Student', d.prel), row('Alternate Contact Number', d.palt)));
+    const p2 = h('div', { class: 'af' }, h('div', { class: 'af-frame' },
+      h('div', { class: 'af-sec', style: 'margin-top:30px' }, 'COURSE DETAILS'),
+      row('Standard', d.std), row('Medium', d.medium), row('Subjects Enrolling For', d.subjects), row('Preferred Batch Timing', d.batch), row('Roll Number', d.roll),
+      h('div', { class: 'af-rules' }, h('h4', {}, 'Rules and Regulations'), RULES.map((r, i) => h('p', {}, (i + 1) + '. ' + r))),
+      h('div', { class: 'af-div' }),
+      h('div', { class: 'af-decl' }, h('b', {}, 'Declaration:'),
+        h('p', {}, 'I ', h('span', { class: 'nm' }, d.pname || ''), ' hereby declare that the information provided above is true and correct to the best of my knowledge. I agree to abide by the rules and regulations of the coaching institute, I hereby grant permission for my child\'s photograph to be used in class promotional materials, including posters, banners, and social media.'),
+        h('div', { class: 'af-sig' }, 'Signature of Student : ………………………………'),
+        h('div', { class: 'af-sig' }, 'Signature of Parent/Guardian: …………………………..')),
+      h('div', { class: 'af-thanks' }, 'Thank', h('br'), 'you!')));
+    return h('div', { class: 'af-doc' }, p1, p2);
+  }
+  function admissionFormData(s, k) {
+    k = k || {};
+    return { date: s.admission_date ? fmtDay(s.admission_date) : '', name: s.full_name, dob: s.dob ? fmtDay(s.dob) : '', gender: s.gender === 'F' ? 'Female' : s.gender === 'M' ? 'Male' : '', address: k.address,
+      mobile: k.mobile, email: k.email, school: s.school, prev: s.prev_percentage, pname: k.parent_name, pmobile: k.parent_mobile, prel: k.parent_relation, palt: k.parent_alt_mobile,
+      std: stdLabel(s.standard), medium: s.standard === 'MSCIT' ? '' : s.medium, subjects: s.standard === 'MSCIT' ? 'MS-CIT' : s.subjects, batch: s.batch_timing, roll: s.roll_no };
+  }
+  function openAdmissionForm(d) {
+    const main = document.querySelector('main'); if (!main) return;
+    const node = admissionFormNode(d), wrap = h('div', { class: 'rc-wrap' }, node);
+    const fit = () => { const w = Math.min(window.innerWidth, 1100) - 24; node.style.zoom = String(Math.min(1, w / 794)); };
+    main.replaceChildren(h('div', { class: 'row', style: 'margin-bottom:10px' },
+      h('button', { class: 'btn line', onclick: () => { window.removeEventListener('resize', fit); render(); } }, 'Back'),
+      h('button', { class: 'btn', onclick: () => printNode(node, false) }, 'Download / Print admission form')),
+      h('p', { style: 'color:var(--muted);margin:0 0 8px' }, 'In the print window, choose "Save as PDF" as the printer to download it. The form has 2 pages and no photo.'), wrap);
+    fit(); window.addEventListener('resize', fit); window.scrollTo(0, 0);
+  }
+
   // ---- students list (Director) ----
   function studentsScreen() {
     const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading students...'));
@@ -201,9 +281,10 @@
       const t = q.value.trim().toLowerCase(), cs = std.value;
       const list = rows.filter((r) => (!cs || r.standard === cs) && (!t || [r.full_name, r.roll_no, (r.student_contacts || {}).mobile || ''].join(' ').toLowerCase().includes(t)));
       box.replaceChildren(...(notice ? [h('div', { class: 'msg ' + (notice.ok ? 'ok' : 'err') }, notice.text)] : []), h('p', { style: 'color:var(--muted);margin:6px 0' }, list.length + ' students'),
-        h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Roll', 'Name', 'Class', 'Mobile', 'Status', ''].map((x) => h('th', {}, x)))),
+        h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Roll', 'Name', 'Class', 'Mobile', 'Status', 'Form', ''].map((x) => h('th', {}, x)))),
           h('tbody', {}, list.map((r) => h('tr', {}, h('td', {}, r.roll_no), h('td', {}, r.full_name), h('td', {}, stdLabel(r.standard)), h('td', {}, (r.student_contacts || {}).mobile || ''),
             h('td', {}, h('span', { class: 'pill' + (r.status === 'active' ? '' : ' bad') }, r.status)),
+            h('td', {}, h('button', { class: 'btn line', onclick: async () => { try { const x = await SB.select('students?select=*,student_contacts(*)&id=eq.' + r.id); const st = x && x[0]; if (!st) throw new Error('Student not found.'); openAdmissionForm(admissionFormData(st, st.student_contacts)); } catch (e) { notice = { ok: false, text: errText(e) }; draw(); } } }, 'Form')),
             h('td', {}, r.status === 'active' ? (confirming === r.id
               ? h('span', { class: 'row' }, h('button', { class: 'btn red', onclick: async () => { try { await SB.rpc('cancel_admission', { p_student: r.id }); r.status = 'cancelled'; confirming = null; draw(); } catch (e) { alert(errText(e)); } } }, 'Yes, cancel'), h('button', { class: 'btn line', onclick: () => { confirming = null; draw(); } }, 'No'))
               : resetting === r.id
@@ -863,6 +944,241 @@
     return h('div', {}, h('h2', {}, 'My results'), box);
   }
 
+
+  // ---- study material, PYQ papers: folders, upload, viewer ----
+  const MEDIUM_LIST = ['Marathi medium', 'Semi-English medium', 'English medium'];
+  const SUBJECTS_JR = ['Marathi', 'Hindi', 'English', 'Science', 'Mathematics', 'Social Science']; // Std 5 to 8
+  const SUBJECTS_SR = ['Marathi', 'Hindi', 'English', 'Science 1', 'Science 2', 'Mathematics 1', 'Mathematics 2', 'History', 'Geography']; // Std 9 and 10
+  const subjectsFor = (std) => (std === 'MSCIT' ? [] : ['5', '6', '7', '8'].includes(std) ? SUBJECTS_JR : SUBJECTS_SR);
+  const MAX_FILE = 50 * 1024 * 1024;
+  const safeName = (n) => String(n).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'file';
+  const newId = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(16) + Math.random().toString(16).slice(2));
+  const extOf = (p) => { const m = String(p).match(/\.([A-Za-z0-9]+)$/); return m ? m[1].toLowerCase() : ''; };
+
+  async function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob), a = h('a', { href: url, download: name });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000);
+  }
+  async function downloadFile(path, name) {
+    const blob = await SB.fileBlob('materials', path);
+    await saveBlob(blob, safeName(name) + (extOf(path) ? '.' + extOf(path) : ''));
+  }
+
+  // A viewer that draws the PDF pages inside the app, so a view-only file shows no download button
+  let pdfLib = null;
+  async function loadPdfLib() {
+    if (!pdfLib) { pdfLib = await import('./pdf.min.js'); pdfLib.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.min.js', location.href).href; }
+    return pdfLib;
+  }
+  function openViewer(title, path, canDownload) {
+    const body = h('div', { class: 'viewer-body' }, h('div', { class: 'viewer-msg' }, 'Opening...'));
+    const close = () => { ov.remove(); document.body.classList.remove('viewing'); };
+    const ov = h('div', { class: 'viewer', oncontextmenu: (e) => { if (!canDownload) e.preventDefault(); } },
+      h('div', { class: 'viewer-top' }, h('b', {}, title), h('span', { style: 'flex:1' }),
+        canDownload ? h('button', { class: 'btn gold', onclick: () => downloadFile(path, title).catch((e) => alert(errText(e))) }, 'Download') : null,
+        h('button', { class: 'btn line', id: 'viewer_close', onclick: close }, 'Close')), body);
+    document.body.append(ov); document.body.classList.add('viewing');
+    (async () => {
+      try {
+        const blob = await SB.fileBlob('materials', path), ext = extOf(path);
+        if (ext === 'pdf') {
+          const lib = await loadPdfLib();
+          const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+          const width = Math.max(240, Math.min(body.clientWidth - 16, 900)), dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const p1 = await doc.getPage(1), v1 = p1.getViewport({ scale: 1 }), h1 = Math.round(v1.height * width / v1.width);
+          body.replaceChildren(); const holders = [];
+          for (let i = 1; i <= doc.numPages; i++) { const w = h('div', { class: 'pg', 'data-n': String(i), style: 'width:' + width + 'px;height:' + h1 + 'px' }); holders.push(w); body.append(w); }
+          const draw = async (w) => {
+            if (w.dataset.done) return; w.dataset.done = '1';
+            const page = await doc.getPage(Number(w.dataset.n)), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: width / vp0.width });
+            const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr); cv.style.width = Math.floor(vp.width) + 'px'; cv.style.height = Math.floor(vp.height) + 'px';
+            w.style.height = Math.floor(vp.height) + 'px'; w.replaceChildren(cv);
+            await page.render({ canvasContext: cv.getContext('2d'), canvas: cv, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
+          };
+          if ('IntersectionObserver' in window) { const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) draw(e.target); }), { root: body, rootMargin: '900px 0px' }); holders.forEach((w) => io.observe(w)); }
+          else for (const w of holders) await draw(w);
+        } else if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) {
+          body.replaceChildren(h('img', { src: URL.createObjectURL(blob), class: 'viewer-img', alt: title }));
+        } else if (canDownload) {
+          await saveBlob(blob, safeName(title) + '.' + ext); body.replaceChildren(h('div', { class: 'viewer-msg' }, 'This file type opens in another app, so it was downloaded.'));
+        } else body.replaceChildren(h('div', { class: 'viewer-msg' }, 'This type of file cannot be shown inside the app.'));
+      } catch (e) { body.replaceChildren(h('div', { class: 'viewer-msg' }, 'Could not open the file. ' + errText(e))); }
+    })();
+  }
+
+  // A list of the class students with tick boxes (used to choose who may download)
+  function studentPicker(preset) {
+    const chosen = new Set(preset || []), list = h('div', { class: 'picker' }), q = h('input', { placeholder: 'Search student', style: 'margin-bottom:6px' });
+    let studs = [];
+    const drawList = () => {
+      const t = q.value.trim().toLowerCase();
+      list.replaceChildren(...(studs.length ? studs.filter((s) => !t || (s.roll_no + ' ' + s.full_name).toLowerCase().includes(t)).map((s) => {
+        const cb = h('input', { type: 'checkbox' }); cb.checked = chosen.has(s.id);
+        cb.addEventListener('change', () => { cb.checked ? chosen.add(s.id) : chosen.delete(s.id); count.textContent = chosen.size + ' selected'; });
+        return h('label', { class: 'pk-row' }, cb, h('span', {}, s.roll_no + '  ' + s.full_name));
+      }) : [h('div', { style: 'color:var(--muted);padding:6px' }, 'Select a class to see students.')]));
+    };
+    const count = h('span', { style: 'color:var(--muted);margin-left:10px' }, chosen.size + ' selected');
+    const all = h('button', { type: 'button', class: 'btn line', style: 'padding:6px 10px', onclick: () => { studs.forEach((s) => chosen.add(s.id)); drawList(); count.textContent = chosen.size + ' selected'; } }, 'Select all');
+    const none = h('button', { type: 'button', class: 'btn line', style: 'padding:6px 10px;margin-left:6px', onclick: () => { chosen.clear(); drawList(); count.textContent = '0 selected'; } }, 'Clear');
+    q.addEventListener('input', drawList); drawList();
+    return { node: h('div', {}, q, h('div', { style: 'margin-bottom:6px' }, all, none, count), list),
+      async load(std) { studs = std ? (await SB.select('students?select=id,roll_no,full_name&status=eq.active&standard=eq.' + std + '&order=roll_no.asc')) || [] : []; drawList(); },
+      ids: () => Array.from(chosen) };
+  }
+
+  const MODES = [['none', 'View only (no download)'], ['all', 'All students of the class can download'], ['selected', 'Only the students I select can download']];
+
+  function materialScreen(cfg) {
+    const p = state.profile, isDir = p.role === 'director', isStu = p.role === 'student';
+    const box = h('div', {}), bar = h('div', { class: 'row', style: 'margin-bottom:10px' });
+    const nav = { std: null, medium: null, subject: null }; let mode = 'browse', me = null, rows = [], loaded = false;
+    const catQuery = 'category=in.(' + cfg.cats.map((c) => encodeURIComponent('"' + c + '"')).join(',') + ')';
+
+    async function loadRows() {
+      rows = []; if (!nav.std) return;
+      rows = (await SB.select('materials?select=*&standard=eq.' + nav.std + '&' + catQuery + '&order=created_at.desc')) || [];
+    }
+    const inFolder = (m) => (nav.std === 'MSCIT' || ((!nav.medium || !m.medium || m.medium === nav.medium) && (!nav.subject || m.subject === nav.subject)));
+    async function go(patch) { Object.assign(nav, patch); if ('std' in patch) await loadRows(); draw(); }
+
+    function crumbs() {
+      const parts = [];
+      if (isDir && nav.std) parts.push(['Classes', () => go({ std: null, medium: null, subject: null })]);
+      if (nav.std) parts.push([stdLabel(nav.std), () => go({ medium: null, subject: null })]);
+      if (nav.medium) parts.push([nav.medium, () => go({ subject: null })]);
+      if (nav.subject) parts.push([nav.subject, null]);
+      return h('div', { class: 'crumbs' }, parts.map(([t, f], i) => h('span', {}, i ? '  /  ' : '', f ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); f(); } }, t) : h('b', {}, t))));
+    }
+    const folder = (label, n, fn) => h('button', { class: 'pick folder', onclick: fn }, h('b', {}, label), h('span', { style: 'color:var(--muted);margin-left:8px' }, n + (n === 1 ? ' file' : ' files')));
+
+    function draw() {
+      bar.replaceChildren(...(isDir ? [['browse', 'Browse'], ['upload', 'Upload files']].map(([id, l]) => h('button', { class: 'btn ' + (mode === id ? '' : 'line'), onclick: () => { mode = id; draw(); } }, l)) : []));
+      box.replaceChildren(mode === 'upload' ? uploadForm() : browse());
+    }
+    function browse() {
+      const out = h('div', {}, crumbs());
+      if (!nav.std) {
+        STDS.forEach((s) => out.append(h('button', { class: 'pick folder', onclick: () => go({ std: s, medium: null, subject: null }) }, h('b', {}, stdLabel(s)))));
+        return out;
+      }
+      if (nav.std !== 'MSCIT' && !nav.medium) {
+        const mediums = isStu && me && me.medium ? [me.medium] : MEDIUM_LIST;
+        mediums.forEach((md) => out.append(folder(md, rows.filter((m) => !m.medium || m.medium === md).length, () => go({ medium: md }))));
+        return out;
+      }
+      if (nav.std !== 'MSCIT' && !nav.subject) {
+        subjectsFor(nav.std).forEach((sj) => out.append(folder(sj, rows.filter((m) => (!m.medium || m.medium === nav.medium) && m.subject === sj).length, () => go({ subject: sj }))));
+        return out;
+      }
+      const list = rows.filter(inFolder);
+      if (!list.length) { out.append(h('div', { class: 'msg info' }, 'No files here yet.')); return out; }
+      const holder = h('div', {}); out.append(holder);
+      list.forEach((m) => holder.append(fileCard(m, holder)));
+      return out;
+    }
+
+    function fileCard(m, holder) {
+      const dl = isDir || m.download_mode === 'all', needCheck = !isDir && m.download_mode === 'selected';
+      const btns = h('div', { class: 'row', style: 'margin-top:8px' }), extra = h('div', {});
+      const card = h('div', { class: 'card' }, h('b', {}, m.title), h('div', { style: 'color:var(--muted);font-size:13px;margin-top:2px' }, [m.category, m.chapter].filter(Boolean).join('  |  ') + (isDir ? '  |  ' + (m.download_mode === 'all' ? 'All can download' : m.download_mode === 'selected' ? 'Selected can download' : 'View only') : '')), btns, extra);
+      const mk = (canDl) => {
+        btns.replaceChildren(
+          m.file_path ? h('button', { class: 'btn', onclick: () => openViewer(m.title, m.file_path, canDl) }, 'Open') : (m.link ? h('a', { class: 'btn', href: m.link, target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Open link') : null),
+          m.file_path && canDl ? h('button', { class: 'btn line', onclick: async (e) => { e.target.disabled = true; try { await downloadFile(m.file_path, m.title); } catch (x) { extra.replaceChildren(h('div', { class: 'msg err' }, errText(x))); } e.target.disabled = false; } }, 'Download') : null,
+          isDir ? h('button', { class: 'btn line', onclick: () => accessPanel(m, extra) }, 'Access') : null,
+          isDir ? h('button', { class: 'btn line', onclick: () => askDelete(m, extra) }, 'Delete') : null);
+      };
+      mk(dl);
+      if (needCheck) SB.rpc('can_download_material', { p_material: m.id }).then((ok) => mk(ok === true), () => {});
+      return card;
+    }
+    async function accessPanel(m, extra) {
+      extra.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const cur = ((await SB.select('material_downloads?select=student_id&material_id=eq.' + m.id)) || []).map((x) => x.student_id);
+        const picker = studentPicker(cur), sel = h('select', {}, MODES.map(([v, l]) => h('option', { value: v }, l))), pbox = h('div', { hidden: true }, picker.node), msg = h('div', {});
+        sel.value = m.download_mode; const sync = () => { pbox.hidden = sel.value !== 'selected'; }; sel.addEventListener('change', sync); sync(); await picker.load(m.standard);
+        extra.replaceChildren(h('div', { style: 'margin-top:10px' }, field('Who can download this file?', sel), pbox, msg, h('div', { class: 'row', style: 'margin-top:8px' },
+          h('button', { class: 'btn gold', onclick: async () => {
+            try {
+              // the same file can sit in several medium folders: the rule is applied to all of them
+              const ids = m.file_path ? ((await SB.select('materials?select=id&file_path=eq.' + encodeURIComponent(m.file_path))) || []).map((x) => x.id) : [m.id];
+              if (!ids.includes(m.id)) ids.push(m.id);
+              await SB.update('materials?id=in.(' + ids.join(',') + ')', { download_mode: sel.value });
+              rows.forEach((x) => { if (ids.includes(x.id)) x.download_mode = sel.value; });
+              await SB.remove('material_downloads?material_id=in.(' + ids.join(',') + ')');
+              if (sel.value === 'selected' && picker.ids().length) await SB.insert('material_downloads', ids.flatMap((id) => picker.ids().map((sid) => ({ material_id: id, student_id: sid }))));
+              draw();
+            } catch (e) { msg.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+          } }, 'Save'), h('button', { class: 'btn line', onclick: () => extra.replaceChildren() }, 'Cancel'))));
+      } catch (e) { extra.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    function askDelete(m, extra) {
+      extra.replaceChildren(h('div', { class: 'msg err', style: 'margin-top:10px' }, 'Delete "' + m.title + '"?'), h('div', { class: 'row' },
+        h('button', { class: 'btn red', onclick: async () => {
+          try {
+            await SB.remove('materials?id=eq.' + m.id);
+            if (m.file_path) { const same = await SB.select('materials?select=id&file_path=eq.' + encodeURIComponent(m.file_path)); if (!same || !same.length) { try { await SB.removeFiles('materials', [m.file_path]); } catch (e) { /* the row is gone; the file can be removed later */ } } }
+            rows = rows.filter((x) => x.id !== m.id); draw();
+          } catch (e) { extra.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+        } }, 'Yes, delete'), h('button', { class: 'btn line', onclick: () => extra.replaceChildren() }, 'No')));
+    }
+
+    function uploadForm() {
+      const std = h('select', { id: 'mu_std' }, h('option', { value: '' }, 'Select class'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+      const subj = h('select', { id: 'mu_subj' });
+      const fillSubj = () => { const keep = subj.value; subj.replaceChildren(h('option', { value: '' }, 'Select subject'), ...subjectsFor(std.value || nav.std).map((s) => h('option', { value: s }, s))); if (subjectsFor(std.value || nav.std).includes(keep)) subj.value = keep; };
+      const cat = h('select', { id: 'mu_cat' }, cfg.cats.map((c) => h('option', { value: c }, c)));
+      const chapter = h('input', { id: 'mu_chapter', placeholder: 'Optional, e.g. Chapter 3 Real numbers' });
+      const title = h('input', { id: 'mu_title', placeholder: 'Used when you add one file. Many files use their file names.' });
+      const mode2 = h('select', { id: 'mu_mode' }, MODES.map(([v, l]) => h('option', { value: v }, l)));
+      const file = h('input', { id: 'mu_file', type: 'file', multiple: true, accept: '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx' });
+      const mcs = MEDIUM_LIST.map((md) => { const cb = h('input', { type: 'checkbox', value: md }); return cb; });
+      const medBox = h('div', {}, h('label', {}, 'Folders (medium). The file is added to every folder you tick'), h('div', { class: 'row', style: 'gap:14px' }, MEDIUM_LIST.map((md, i) => h('label', { style: 'display:flex;gap:6px;align-items:center;margin:0;color:var(--ink)' }, mcs[i], md))));
+      const subjBox = h('div', {}, field('Subject folder', subj));
+      const picker = studentPicker([]), pbox = h('div', { hidden: true }, picker.node), msg = h('div', {});
+      std.value = nav.std || ''; if (nav.medium) mcs[MEDIUM_LIST.indexOf(nav.medium)].checked = true; else if (!nav.std || nav.std !== 'MSCIT') mcs.forEach((c) => { c.checked = true; }); fillSubj(); if (nav.subject) subj.value = nav.subject;
+      const sync = () => { const ms = std.value === 'MSCIT'; medBox.hidden = ms; subjBox.hidden = ms; pbox.hidden = mode2.value !== 'selected'; };
+      std.addEventListener('change', async () => { fillSubj(); sync(); try { await picker.load(std.value); } catch (e) { /* the list stays empty */ } }); mode2.addEventListener('change', sync); sync(); picker.load(std.value).catch(() => {});
+      const say = (kind, t) => msg.replaceChildren(t ? h('div', { class: 'msg ' + kind }, t) : '');
+      const go2 = h('button', { class: 'btn gold', id: 'mu_save', onclick: async () => {
+        say('', ''); const files = Array.from(file.files), ms = std.value === 'MSCIT', mediums = ms ? [null] : mcs.filter((c) => c.checked).map((c) => c.value);
+        if (!std.value) return say('err', 'Please select the class.');
+        if (!ms && !mediums.length) return say('err', 'Please tick at least one medium folder.');
+        if (!ms && !subj.value) return say('err', 'Please select the subject folder.');
+        if (!files.length) return say('err', 'Please choose the file or files.');
+        const big = files.find((f) => f.size > MAX_FILE); if (big) return say('err', big.name + ' is larger than 50 MB. Please make it smaller.');
+        if (mode2.value === 'selected' && !picker.ids().length) return say('err', 'Please select at least one student who may download, or choose another download option.');
+        go2.disabled = true; let done = 0;
+        try {
+          for (const f of files) {
+            say('info', 'Uploading ' + (done + 1) + ' of ' + files.length + ': ' + f.name);
+            const path = newId() + '/' + safeName(f.name); await SB.upload('materials', path, f);
+            try {
+              const ttl = files.length === 1 && title.value.trim() ? title.value.trim() : f.name.replace(/\.[^.]+$/, '');
+              const ins = await SB.insert('materials', mediums.map((md) => ({ title: ttl, subject: ms ? null : subj.value, chapter: chapter.value.trim() || null, category: cat.value, standard: std.value, medium: md, file_path: path, download_mode: mode2.value, created_by: SB.userId })));
+              if (mode2.value === 'selected') await SB.insert('material_downloads', ins.flatMap((r) => picker.ids().map((sid) => ({ material_id: r.id, student_id: sid }))));
+            } catch (e) { try { await SB.removeFiles('materials', [path]); } catch (x) { /* nothing more to do */ } throw e; }
+            done++;
+          }
+          say('ok', done + (done === 1 ? ' file' : ' files') + ' added.'); file.value = ''; title.value = '';
+          nav.std = std.value; await loadRows();
+        } catch (e) { say('err', done + ' of ' + files.length + ' files were added. Stopped at a file: ' + errText(e)); }
+        go2.disabled = false;
+      } }, 'Upload');
+      return h('div', { class: 'card' }, h('h3', {}, 'Add files'), h('div', { class: 'grid' }, field('Class', std), subjBox, field('Type', cat), field('Chapter', chapter), field('Title', title), field('Downloads', mode2)), medBox, pbox, h('div', { style: 'margin-top:10px' }, field('Files (PDF, image, Word, Excel...). You can choose many at once', file)), msg, h('div', { style: 'margin-top:10px' }, go2));
+    }
+
+    (async () => {
+      try {
+        if (isStu) { const s = await SB.select('students?select=standard,medium'); me = s && s[0]; if (!me) { box.replaceChildren(h('div', { class: 'msg info' }, 'No class found for your login.')); return; } nav.std = me.standard; if (me.medium) nav.medium = me.medium; await loadRows(); if (me.standard === 'MSCIT') { nav.medium = null; } }
+        loaded = true; draw();
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    })();
+    return h('div', {}, h('h2', {}, cfg.title), bar, box);
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -876,15 +1192,23 @@
       h('button', { class: 'btn line', onclick: () => { SB.signOut(); state.profile = null; state.tab = 'home'; loginScreen(); } }, 'Log out')), changePasswordScreen(false));
   }
 
+  function moreScreen() {
+    return h('div', {}, h('h2', {}, 'More'), (state.more || []).map(([id, l]) => h('button', { class: 'pick folder', onclick: () => { state.tab = id; render(); } }, h('b', {}, l))));
+  }
   function render() {
     const p = state.profile; if (!p) return loginScreen();
     if (p.must_change_password) return shell(changePasswordScreen(true), null);
     const canAtt = p.role === 'director' || (p.role === 'teacher' && state.teacher && (state.teacher.perms || []).includes('attendance') && (state.teacher.perms || []).includes('view_students'));
     const canRes = p.role === 'teacher' && state.teacher && (state.teacher.perms || []).includes('marks') && (state.teacher.perms || []).includes('view_students');
-    const nav = p.role === 'director' ? [['home', 'Home'], ['admission', 'Admission'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null, ['profile', 'Profile']].filter(Boolean)
-      : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results'], ['profile', 'Profile']];
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen };
+    const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
+      : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
+      : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
+    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['profile', 'Profile']]
+      : p.role === 'teacher' ? [['profile', 'Profile']]
+      : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['profile', 'Profile']];
+    const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
+    const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
