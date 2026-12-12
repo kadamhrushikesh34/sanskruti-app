@@ -158,17 +158,19 @@
     const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading students...'));
     const q = h('input', { id: 's_q', placeholder: 'Search by name, roll number or mobile' });
     const std = h('select', { id: 's_std' }, h('option', { value: '' }, 'All classes'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
-    let rows = [], confirming = null;
+    let rows = [], confirming = null, resetting = null, notice = null;
     function draw() {
       const t = q.value.trim().toLowerCase(), cs = std.value;
       const list = rows.filter((r) => (!cs || r.standard === cs) && (!t || [r.full_name, r.roll_no, (r.student_contacts || {}).mobile || ''].join(' ').toLowerCase().includes(t)));
-      box.replaceChildren(h('p', { style: 'color:var(--muted);margin:6px 0' }, list.length + ' students'),
+      box.replaceChildren(...(notice ? [h('div', { class: 'msg ' + (notice.ok ? 'ok' : 'err') }, notice.text)] : []), h('p', { style: 'color:var(--muted);margin:6px 0' }, list.length + ' students'),
         h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Roll', 'Name', 'Class', 'Mobile', 'Status', ''].map((x) => h('th', {}, x)))),
           h('tbody', {}, list.map((r) => h('tr', {}, h('td', {}, r.roll_no), h('td', {}, r.full_name), h('td', {}, stdLabel(r.standard)), h('td', {}, (r.student_contacts || {}).mobile || ''),
             h('td', {}, h('span', { class: 'pill' + (r.status === 'active' ? '' : ' bad') }, r.status)),
             h('td', {}, r.status === 'active' ? (confirming === r.id
               ? h('span', { class: 'row' }, h('button', { class: 'btn red', onclick: async () => { try { await SB.rpc('cancel_admission', { p_student: r.id }); r.status = 'cancelled'; confirming = null; draw(); } catch (e) { alert(errText(e)); } } }, 'Yes, cancel'), h('button', { class: 'btn line', onclick: () => { confirming = null; draw(); } }, 'No'))
-              : h('button', { class: 'btn line', onclick: () => { confirming = r.id; draw(); } }, 'Cancel admission')) : null)))))));
+              : resetting === r.id
+              ? h('span', { class: 'row' }, h('button', { class: 'btn gold', onclick: async () => { try { await SB.action({ action: 'reset_password', student_id: r.id }); resetting = null; notice = { ok: true, text: 'Password reset for ' + r.full_name + ' (' + r.roll_no + '). New password: first name in small letters + date of birth as ddmmyyyy. He or she must set a new password at the next login.' }; draw(); } catch (e) { resetting = null; notice = { ok: false, text: errText(e) }; draw(); } } }, 'Yes, reset'), h('button', { class: 'btn line', onclick: () => { resetting = null; draw(); } }, 'No'))
+              : h('span', { class: 'row' }, h('button', { class: 'btn line', onclick: () => { resetting = r.id; confirming = null; notice = null; draw(); } }, 'Reset password'), h('button', { class: 'btn line', onclick: () => { confirming = r.id; resetting = null; notice = null; draw(); } }, 'Cancel admission'))) : null)))))));
     }
     q.addEventListener('input', draw); std.addEventListener('change', draw);
     SB.select('students?select=id,roll_no,full_name,standard,status,student_contacts(mobile)&order=standard.asc,roll_no.asc').then((d) => { rows = d || []; draw(); }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
