@@ -2026,32 +2026,69 @@ body.viewing{overflow:hidden}
       const name = h('input', { id: 'pr_name', placeholder: 'For example Std 10 Science PYQ Book' }), kind = h('select', { id: 'pr_kind' }, ['Book', 'Test Series', 'Course'].map((k) => h('option', { value: k }, k)));
       const cls = h('select', { id: 'pr_std' }, h('option', { value: '' }, 'All classes'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
       const mrp = h('input', { id: 'pr_mrp', inputmode: 'decimal', placeholder: 'MRP' }), price = h('input', { id: 'pr_price', inputmode: 'decimal', placeholder: 'Selling price' });
+      const imgIn = (id) => h('input', { id, type: 'file', accept: 'image/jpeg,image/png,image/webp' });
+      const img1 = imgIn('pr_img1'), img2 = imgIn('pr_img2'), img3 = imgIn('pr_img3'), sample = h('input', { id: 'pr_sample', type: 'file', accept: 'application/pdf' });
       const num = (el) => { const v = Number(String(el.value).trim()); return el.value.trim() !== '' && isFinite(v) ? v : NaN; };
+      const badFile = (imgs, pdf) => (imgs.some((f) => f && f.size > 5 * 1024 * 1024) ? 'Each picture must be under 5 MB.' : pdf && pdf.size > 20 * 1024 * 1024 ? 'The sample PDF must be under 20 MB.' : '');
       async function load() {
         box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
         try {
           const rows = await SB.select('products?select=*&order=kind.asc,name.asc');
-          box.replaceChildren(...(rows && rows.length ? rows.map((p) => {
-            const off = Number(p.mrp) > 0 ? Math.round((1 - Number(p.price) / Number(p.mrp)) * 100) : 0;
-            return h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, p.name), h('span', { class: 'pill' + (p.active ? '' : ' bad') }, p.active ? 'shown' : 'hidden')),
-              h('div', { style: 'color:var(--muted)' }, p.kind + (p.standard ? '  |  ' + stdLabel(p.standard) : '')), h('div', {}, 'MRP ' + rs(p.mrp) + '  |  Price ' + rs(p.price) + (off > 0 ? '  |  ' + off + '% off, you save ' + rs(Number(p.mrp) - Number(p.price)) : '')),
-              h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn line', onclick: async () => { try { await SB.update('products?id=eq.' + p.id, { active: !p.active }); load(); } catch (e) { err(msg, e); } } }, p.active ? 'Hide' : 'Show'),
-                h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this product?')) return; try { await SB.remove('products?id=eq.' + p.id); load(); } catch (e) { err(msg, e); } } }, 'Delete')));
-          }) : [h('div', { class: 'msg info' }, 'No product yet. Add books and test series below.')]));
+          box.replaceChildren(...(rows && rows.length ? rows.map((p) => productCard(p)) : [h('div', { class: 'msg info' }, 'No product yet. Add books and test series above.')]));
         } catch (e) { err(box, e); }
+      }
+      function productCard(p) {
+        const off = Number(p.mrp) > 0 ? Math.round((1 - Number(p.price) / Number(p.mrp)) * 100) : 0, imgs = p.images || [];
+        const card = h('div', { class: 'card' });
+        function view() {
+          card.replaceChildren(h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, p.name), h('span', { class: 'pill' + (p.active ? '' : ' bad') }, p.active ? 'shown' : 'hidden')),
+            imgs.length ? h('div', { class: 'row', style: 'margin:6px 0' }, imgs.map((x) => h('img', { src: SITE_URL() + x.split('/').map(encodeURIComponent).join('/'), alt: '', style: 'height:64px;border-radius:6px' }))) : null,
+            h('div', { style: 'color:var(--muted)' }, p.kind + (p.standard ? '  |  ' + stdLabel(p.standard) : '') + (p.sample_path ? '  |  sample PDF added' : '')), h('div', {}, 'MRP ' + rs(p.mrp) + '  |  Price ' + rs(p.price) + (off > 0 ? '  |  ' + off + '% off, you save ' + rs(Number(p.mrp) - Number(p.price)) : '')),
+            h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, h('button', { class: 'btn line', onclick: edit }, 'Photos and sample'),
+              h('button', { class: 'btn line', onclick: async () => { try { await SB.update('products?id=eq.' + p.id, { active: !p.active }); load(); } catch (e) { err(msg, e); } } }, p.active ? 'Hide' : 'Show'),
+              h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this product?')) return; try { await SB.remove('products?id=eq.' + p.id); await SB.removeFiles('site', imgs.concat(p.sample_path ? [p.sample_path] : [])).catch(() => {}); load(); } catch (e) { err(msg, e); } } }, 'Delete')));
+        }
+        function edit() {
+          const e1 = imgIn('pe_1'), e2 = imgIn('pe_2'), e3 = imgIn('pe_3'), es = h('input', { id: 'pe_s', type: 'file', accept: 'application/pdf' }), m = h('div', {});
+          card.replaceChildren(h('b', {}, p.name), h('p', { style: 'color:var(--muted);margin:4px 0' }, 'Choose only what you want to add or replace. Pictures: JPG, PNG or WebP under 5 MB.'), field('Front page picture', e1), field('Back page picture', e2), field('Third picture (inside page)', e3), field('Sample PDF (free to download)', es), m,
+            h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: async () => {
+              const fs = [e1.files[0], e2.files[0], e3.files[0]], pdf = es.files[0], bad = badFile(fs, pdf);
+              if (bad) return m.replaceChildren(h('div', { class: 'msg err' }, bad));
+              if (!fs.some(Boolean) && !pdf) return m.replaceChildren(h('div', { class: 'msg err' }, 'Please choose a picture or a PDF.'));
+              try {
+                const next = imgs.slice(), old = [], up = {};
+                for (let i = 0; i < 3; i++) if (fs[i]) { const path = 'products/' + p.id + '/' + newId() + '-' + safeName(fs[i].name); await SB.upload('site', path, fs[i]); if (next[i]) old.push(next[i]); next[i] = path; }
+                const patch = { images: next.filter(Boolean) };
+                if (pdf) { const sp = 'products/' + p.id + '/sample-' + newId() + '-' + safeName(pdf.name); await SB.upload('site', sp, pdf); if (p.sample_path) old.push(p.sample_path); patch.sample_path = sp; }
+                await SB.update('products?id=eq.' + p.id, patch); if (old.length) await SB.removeFiles('site', old).catch(() => {});
+                load();
+              } catch (e) { m.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+            } }, 'Save'), h('button', { class: 'btn line', onclick: view }, 'Cancel')));
+        }
+        view();
+        return card;
       }
       const save = h('button', { class: 'btn gold', onclick: async () => {
         msg.replaceChildren();
-        const m = num(mrp), pr = num(price);
+        const m = num(mrp), pr = num(price), fs = [img1.files[0], img2.files[0], img3.files[0]], pdf = sample.files[0];
         if (name.value.trim().length < 3) return msg.append(h('div', { class: 'msg err' }, 'Please enter the product name.'));
         if (isNaN(m) || m < 0 || isNaN(pr) || pr < 0) return msg.append(h('div', { class: 'msg err' }, 'Please enter MRP and price as numbers.'));
         if (pr > m) return msg.append(h('div', { class: 'msg err' }, 'The selling price cannot be more than the MRP.'));
+        const bad = badFile(fs, pdf); if (bad) return msg.append(h('div', { class: 'msg err' }, bad));
         save.disabled = true;
-        try { await SB.insert('products', [{ name: name.value.trim(), kind: kind.value, standard: cls.value || null, mrp: m, price: pr, active: true }]); name.value = ''; mrp.value = ''; price.value = ''; msg.append(h('div', { class: 'msg ok' }, 'Product added.')); load(); } catch (e) { err(msg, e); }
+        const id = newId(), made = [];
+        try {
+          const images = [];
+          for (const f of fs) if (f) { const path = 'products/' + id + '/' + newId() + '-' + safeName(f.name); await SB.upload('site', path, f); made.push(path); images.push(path); }
+          let sp = null; if (pdf) { sp = 'products/' + id + '/sample-' + newId() + '-' + safeName(pdf.name); await SB.upload('site', sp, pdf); made.push(sp); }
+          await SB.insert('products', [{ id, name: name.value.trim(), kind: kind.value, standard: cls.value || null, mrp: m, price: pr, active: true, images, sample_path: sp }]);
+          [name, mrp, price, img1, img2, img3, sample].forEach((x) => { x.value = ''; }); msg.append(h('div', { class: 'msg ok' }, 'Product added.')); load();
+        } catch (e) { if (made.length) await SB.removeFiles('site', made).catch(() => {}); err(msg, e); }
         save.disabled = false;
       } }, 'Add product');
       load();
-      return h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'Add a product'), field('Name', name), h('div', { class: 'grid' }, field('Type', kind), field('Class', cls)), h('div', { class: 'grid' }, field('MRP (Rs.)', mrp), field('Selling price (Rs.)', price)), msg, save), box);
+      return h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'Add a product'), field('Name', name), h('div', { class: 'grid' }, field('Type', kind), field('Class', cls)), h('div', { class: 'grid' }, field('MRP (Rs.)', mrp), field('Selling price (Rs.)', price)),
+        h('p', { style: 'color:var(--muted);margin:6px 0' }, 'Pictures and the sample PDF are optional. You can add them later with "Photos and sample".'), field('Front page picture', img1), field('Back page picture', img2), field('Third picture (inside page)', img3), field('Sample PDF (free to download)', sample), msg, save), box);
     }
 
     function reviewsTab() {
@@ -2098,6 +2135,41 @@ body.viewing{overflow:hidden}
     return h('div', {}, h('h2', {}, 'Website content'), body);
   }
 
+  // ---- Books and Test Series (everybody): pictures, free sample, price, then Order ----
+  function shopScreen() {
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    const KIND_ORDER = { Book: 'Order this book', 'Test Series': 'Order this test series', Course: 'Enquire about this course' };
+    const LABELS = ['Front page', 'Back page', 'Inside page'];
+    let rows = [];
+    const url = (x) => SITE_URL() + x.split('/').map(encodeURIComponent).join('/');
+    function list() {
+      box.replaceChildren(...(rows.length ? rows.map((p) => {
+        const off = Number(p.mrp) > 0 ? Math.round((1 - Number(p.price) / Number(p.mrp)) * 100) : 0;
+        return h('button', { class: 'pick', style: 'display:flex;gap:12px;align-items:center;text-align:left', onclick: () => detail(p) },
+          p.images && p.images[0] ? h('img', { src: url(p.images[0]), alt: '', style: 'width:64px;height:84px;object-fit:cover;border-radius:6px;flex:none' }) : null,
+          h('span', {}, h('b', {}, p.name), h('br'), h('span', { style: 'color:var(--muted)' }, p.kind + (p.standard ? '  |  ' + stdLabel(p.standard) : '')), h('br'), h('b', {}, rs(p.price)), Number(p.mrp) > Number(p.price) ? h('s', { style: 'color:var(--muted);margin-left:8px' }, rs(p.mrp)) : null, off > 0 ? h('span', { style: 'color:#1a7f4b' }, '  ' + off + '% off') : null));
+      }) : [h('div', { class: 'msg info' }, 'No book or test series is listed yet.')]));
+    }
+    function detail(p) {
+      const off = Number(p.mrp) > 0 ? Math.round((1 - Number(p.price) / Number(p.mrp)) * 100) : 0, imgs = p.images || [];
+      const order = async () => {
+        let who = state.profile.full_name, extra = '';
+        if (state.profile.role === 'student') { try { const s = await SB.select('students?select=standard,roll_no'); if (s && s[0]) extra = ', ' + stdLabel(s[0].standard) + ', roll no ' + s[0].roll_no; } catch (e) { /* the order message still works without it */ } }
+        const t = 'नमस्कार सर, मला हे ऑर्डर करायचं आहे:\n' + p.name + ' (' + p.kind + ')\nकिंमत: ' + rs(p.price) + '\nनाव: ' + who + extra;
+        window.open('https://wa.me/919623215466?text=' + encodeURIComponent(t), '_blank', 'noopener');
+      };
+      box.replaceChildren(h('button', { class: 'btn line', onclick: list }, 'Back'), h('h2', { style: 'margin:10px 0 6px' }, p.name), h('div', { style: 'color:var(--muted);margin-bottom:8px' }, p.kind + (p.standard ? '  |  ' + stdLabel(p.standard) : '')),
+        imgs.length ? h('div', { style: 'display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;border-radius:10px' }, imgs.map((x, i) => h('div', { style: 'flex:0 0 100%;min-width:0;scroll-snap-align:center;text-align:center' }, h('img', { src: url(x), alt: LABELS[i] || 'Picture', style: 'max-width:100%;max-height:420px;object-fit:contain;border-radius:8px' }), h('div', { style: 'color:var(--muted);font-size:13px' }, LABELS[i] || '')))) : null,
+        imgs.length > 1 ? h('p', { style: 'color:var(--muted);font-size:13px;margin:4px 0' }, 'Swipe left or right to see all pictures.') : null,
+        p.sample_path ? h('a', { class: 'btn line', style: 'display:block;text-align:center;margin:10px 0', href: url(p.sample_path), target: '_blank', rel: 'noopener', download: '' }, 'Download free sample (PDF)') : null,
+        h('div', { class: 'card' }, h('div', { style: 'font-size:22px;font-weight:700' }, rs(p.price)), Number(p.mrp) > Number(p.price) ? h('div', {}, 'MRP ', h('s', {}, rs(p.mrp)), h('span', { style: 'color:#1a7f4b;font-weight:600' }, '  ' + off + '% off, you save ' + rs(Number(p.mrp) - Number(p.price)))) : h('div', { style: 'color:var(--muted)' }, 'MRP ' + rs(p.mrp))),
+        h('button', { class: 'btn gold', style: 'width:100%', onclick: order }, KIND_ORDER[p.kind] || 'Order'), h('p', { style: 'color:var(--muted);font-size:13px;margin:6px 0' }, 'Your order message opens in WhatsApp. Send it to place the order.'));
+      window.scrollTo(0, 0);
+    }
+    SB.select('products?select=*&active=eq.true&order=kind.asc,name.asc').then((r) => { rows = r || []; list(); }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    return h('div', {}, h('h2', {}, 'Books and Test Series'), box);
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -2122,12 +2194,12 @@ body.viewing{overflow:hidden}
     const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
-    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [].concat(state.teacher && (state.teacher.perms || []).includes('material') ? [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['profile', 'Profile']])
-      : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['profile', 'Profile']];
+    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['shop', 'Books and Test Series'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+      : p.role === 'teacher' ? [].concat(state.teacher && (state.teacher.perms || []).includes('material') ? [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Books and Test Series']], [['profile', 'Profile']])
+      : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['shop', 'Books and Test Series'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
