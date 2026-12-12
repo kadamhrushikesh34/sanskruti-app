@@ -49,6 +49,18 @@
 .af-decl{padding:12px 54px}.af-decl b{font-family:Arial,sans-serif;font-size:15px}.af-decl p{font-size:17px;line-height:2.25;text-align:justify;margin:12px 0}
 .af-decl .nm{display:inline-block;min-width:330px;border-bottom:1.5px dotted #333;font-family:Arial,sans-serif;font-weight:700;font-size:16px;text-align:center}
 .af-sig{font-size:22px;margin:38px 0 0}.af-thanks{position:absolute;right:34px;bottom:26px;font-family:'Brush Script MT','Segoe Script','Lucida Handwriting',cursive;font-size:44px;font-weight:700;line-height:.95;transform:rotate(-8deg);text-align:center}
+.ts-head{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--navy);color:#fff;padding:10px 14px;border-radius:10px;margin-bottom:10px}.ts-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ts-head b{font-size:20px;font-variant-numeric:tabular-nums}.ts-head b.low{color:#ffb4a8}
+.ts-q{font-size:17px;line-height:1.5;margin:4px 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ts-opt{display:block;width:100%;text-align:left;background:#fff;border:2px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:8px;font:inherit;font-size:16px;cursor:pointer;color:var(--ink)}.ts-opt.on{border-color:var(--navy);background:var(--soft);font-weight:700}
+.ts-pal{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.ts-n{width:38px;height:38px;border-radius:8px;border:1px solid var(--line);background:#fff;font:inherit;font-weight:700;cursor:pointer;color:var(--ink)}.ts-n.done{background:var(--ok);border-color:var(--ok);color:#fff}.ts-n.cur{outline:3px solid var(--gold)}
+.ts-c{text-align:center}.ts-k{font-size:12px;letter-spacing:1.5px;color:var(--muted);font-weight:700}.ts-big{font-size:54px;font-weight:800;color:var(--navy);line-height:1.1}.ts-big2{font-size:26px;font-weight:800;color:var(--navy)}
+.ts-two{display:flex;gap:24px;flex-wrap:wrap}
+.ts-line{display:flex;align-items:center;gap:10px;padding:7px 4px;border-top:1px solid var(--line);text-align:left}.ts-line span:nth-child(2){flex:1}
+.ts-dot{width:14px;height:14px;border-radius:50%;flex:none}.ts-dot.q{background:#8e6bd8}.ts-dot.g{background:var(--ok)}.ts-dot.r{background:var(--bad)}.ts-dot.n{background:#9aa0ad}
+.ts-bar{margin:0 0 10px}.ts-bl{display:flex;justify-content:space-between;gap:10px;margin-bottom:3px;font-size:14px}.ts-track{height:10px;background:#e7eaf3;border-radius:6px;overflow:hidden}.ts-track i{display:block;height:100%;background:var(--navy);border-radius:6px}
+.ts-stack{display:flex;height:12px;background:#e7eaf3;border-radius:6px;overflow:hidden}.ts-stack i{display:block;height:100%}.ts-stack .g{background:var(--ok)}.ts-stack .r{background:var(--bad)}.ts-stack .n{background:#9aa0ad}
+.ts-lb{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap}.ts-medal{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:#999}.ts-medal.m1{background:#d4a017}.ts-medal.m2{background:#8a8f99}.ts-medal.m3{background:#b9722e}
+.ts-rv{border-top:1px solid var(--line);padding:10px 0}.ts-ro{padding:7px 10px;border-radius:8px;border:1px solid var(--line);margin:4px 0;overflow-wrap:anywhere}.ts-ro.right{background:#e4f5ec;border-color:var(--ok);font-weight:700}.ts-ro.wrong{background:#fdeceb;border-color:var(--bad)}
 .rc-foot{position:absolute;left:0;right:0;bottom:0;background:#166534;color:#fff;text-align:center;padding:12px;font-style:italic;font-size:15px}
 #printArea{display:none}
 @media print{
@@ -1179,6 +1191,370 @@ body.viewing{overflow:hidden}
     return h('div', {}, h('h2', {}, cfg.title), bar, box);
   }
 
+  // ---- Test Series ----
+  const QTYPES = ['MCQ', 'Odd one out', 'Correlation', 'True/False'];
+  const TS_STDS = ['5', '6', '7', '8', '9', '10'];
+  const LET = ['A', 'B', 'C', 'D'];
+  const gradeOf = (p) => (p >= 90 ? 'A+' : p >= 80 ? 'A' : p >= 70 ? 'B+' : p >= 60 ? 'B' : p >= 50 ? 'C' : p >= 40 ? 'D' : 'E');
+  const GRADE_NOTE = { 'A+': 'Excellent work. Keep it up.', A: 'Very good. A little more practice will make it perfect.', 'B+': 'Good. Revise the weaker chapters.', B: 'Good effort. Revise the weaker chapters.', C: 'Average. Focus on your weaker areas and ask us your doubts.', D: 'Below average. Please practise more and meet your teacher.', E: 'Needs attention. Please meet your teacher and revise the chapters.' };
+  const mmss = (sec) => { sec = Math.max(0, Math.round(Number(sec) || 0)); return Math.floor(sec / 60) + ' min ' + (sec % 60) + ' s'; };
+  const pct1 = (n) => String(Math.round(Number(n) * 10) / 10);
+
+  // Turn the rows of an Excel / CSV file into questions. Problem rows are listed, not guessed.
+  function parseQuestionRows(rows, defaultChapter) {
+    if (!rows || rows.length < 2) throw new Error('The file has no questions.');
+    const head = rows[0].map((x) => String(x == null ? '' : x).trim().toLowerCase());
+    const col = (...names) => head.findIndex((x) => names.includes(x));
+    const c = { chapter: col('chapter'), type: col('type', 'question type', 'qtype'), q: col('question'), a: col('a', 'option a', 'option 1'), b: col('b', 'option b', 'option 2'), c: col('c', 'option c', 'option 3'), d: col('d', 'option d', 'option 4'),
+      ans: col('answer', 'correct answer', 'correct', 'ans'), exp: col('explanation', 'solution'), diff: col('difficulty', 'level'), marks: col('marks', 'mark') };
+    if (c.q < 0 || c.ans < 0) throw new Error('The file needs the columns "Question" and "Answer" in the first row. Download the template to see all the columns.');
+    const good = [], bad = [], seen = new Set();
+    rows.slice(1).forEach((r, i) => {
+      const line = i + 2, get = (k) => (c[k] < 0 || r[c[k]] == null ? '' : String(r[c[k]]).trim());
+      const opts = ['a', 'b', 'c', 'd'].map(get), q = get('q'), ansRaw = get('ans');
+      if (!q && !ansRaw && !opts.some(Boolean)) return;
+      if (!q) return bad.push({ line, why: 'The question is empty.' });
+      let t = get('type').toLowerCase(), type;
+      if (!t) type = !opts.some(Boolean) && /^(true|false|t|f)$/i.test(ansRaw) ? 'True/False' : 'MCQ';
+      else if (t.includes('odd')) type = 'Odd one out'; else if (t.includes('correl')) type = 'Correlation';
+      else if (t.includes('true') || t.includes('false') || t === 'tf' || t === 't/f') type = 'True/False'; else if (t.includes('mcq') || t.includes('multiple')) type = 'MCQ';
+      else return bad.push({ line, why: 'Unknown type "' + get('type') + '". Use MCQ, Odd one out, Correlation or True/False.' });
+      let options, answer;
+      if (type === 'True/False') {
+        options = ['True', 'False'];
+        if (/^t(rue)?$/i.test(ansRaw)) answer = 'True'; else if (/^f(alse)?$/i.test(ansRaw)) answer = 'False'; else return bad.push({ line, why: 'For True/False the answer must be True or False.' });
+      } else {
+        if (opts.some((o) => !o)) return bad.push({ line, why: 'All four options A, B, C and D are needed.' });
+        options = opts;
+        if (/^[a-d]$/i.test(ansRaw)) answer = ansRaw.toUpperCase(); else if (/^[1-4]$/.test(ansRaw)) answer = LET[Number(ansRaw) - 1];
+        else { const k = opts.findIndex((o) => o.toLowerCase() === ansRaw.toLowerCase()); if (k >= 0 && ansRaw) answer = LET[k]; else return bad.push({ line, why: 'The answer must be A, B, C or D.' }); }
+      }
+      const chapter = get('chapter') || (defaultChapter || '').trim();
+      if (!chapter) return bad.push({ line, why: 'The chapter is missing. Type the chapter name in the form or add a Chapter column.' });
+      const mk = get('marks') ? Number(get('marks')) : 1;
+      if (!(mk > 0 && mk <= 20)) return bad.push({ line, why: 'Marks must be a number above 0.' });
+      const dd = get('diff').toLowerCase(), difficulty = dd.startsWith('e') ? 'Easy' : dd.startsWith('m') ? 'Medium' : dd.startsWith('h') ? 'Hard' : null;
+      const key = chapter.toLowerCase() + '|' + q.toLowerCase() + '|' + options.join('~').toLowerCase();
+      if (seen.has(key)) return bad.push({ line, why: 'This question is repeated in the file.' });
+      seen.add(key);
+      good.push({ line, chapter, qtype: type, question: q, options, answer, explanation: get('exp') || null, difficulty, marks: mk });
+    });
+    return { good, bad };
+  }
+
+  function questionTemplate() {
+    downloadCsv('question-template.csv', ['Chapter', 'Type', 'Question', 'A', 'B', 'C', 'D', 'Answer', 'Explanation', 'Difficulty', 'Marks'], [
+      ['Real numbers', 'MCQ', 'What is the HCF of 12 and 18?', '2', '3', '6', '9', 'C', 'The largest number dividing both is 6.', 'Easy', '1'],
+      ['Real numbers', 'Odd one out', 'Find the odd one out.', '2', '3', '4', '5', 'C', '4 is not a prime number.', 'Easy', '1'],
+      ['Real numbers', 'Correlation', 'Prime : 7 :: Composite : ?', '9', '11', '13', '17', 'A', '9 is composite.', 'Medium', '1'],
+      ['Real numbers', 'True/False', 'The square root of 2 is a rational number.', '', '', '', '', 'False', 'It is irrational.', 'Easy', '1']]);
+  }
+
+  // ---- Test Series: Director ----
+  function testSeriesScreen() {
+    const root = h('div', {}), body = h('div', {});
+    let tab = 'tests';
+    const tabs = [['tests', 'Tests'], ['create', 'Create test'], ['bank', 'Question bank'], ['import', 'Import questions']];
+    function bar() {
+      return h('div', { class: 'row', style: 'margin:10px 0' }, tabs.map(([id, l]) => h('button', { class: 'btn ' + (tab === id ? '' : 'line'), onclick: () => { tab = id; draw(); } }, l)));
+    }
+    function draw() {
+      root.replaceChildren(h('h2', {}, 'Test Series'), bar(), body);
+      body.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      const f = { tests: testsTab, create: createTab, bank: bankTab, import: importTab }[tab];
+      f(body, (t) => { tab = t; draw(); });
+    }
+    draw();
+    return root;
+  }
+  const mediumSel = (id) => h('select', { id }, MEDIUMS.map((m) => h('option', { value: m }, m)));
+  const stdSel = (id) => h('select', { id }, TS_STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+  const subjSel = (id) => h('select', { id });
+  function fillSubj2(sel, std) { sel.replaceChildren(...subjectsFor(std).map((s) => h('option', { value: s }, s))); }
+
+  async function importTab(box) {
+    const std = stdSel('ti_std'); std.value = '10'; const subj = subjSel('ti_subj'), chapter = h('input', { id: 'ti_chapter', placeholder: 'e.g. Real numbers (only if the file has no Chapter column)' });
+    const mcs = MEDIUMS.map((md) => h('input', { type: 'checkbox', value: md })); mcs[2].checked = true;
+    const file = h('input', { id: 'ti_file', type: 'file', accept: '.xlsx,.csv,.txt' }), out = h('div', {}), msg = h('div', {});
+    const say = (k, t) => msg.replaceChildren(t ? h('div', { class: 'msg ' + k }, t) : '');
+    fillSubj2(subj, std.value); std.addEventListener('change', () => fillSubj2(subj, std.value));
+    let parsed = null;
+    const check = h('button', { class: 'btn', id: 'ti_check' }, 'Check the file');
+    check.addEventListener('click', async () => {
+      say('', ''); out.replaceChildren(); parsed = null;
+      const f = file.files[0]; if (!f) return say('err', 'Please choose the Excel or CSV file.');
+      if (!mcs.some((c) => c.checked)) return say('err', 'Please tick at least one medium.');
+      try {
+        parsed = parseQuestionRows(await readTable(f), chapter.value);
+        const { good, bad } = parsed, byT = {}; good.forEach((g) => { byT[g.qtype] = (byT[g.qtype] || 0) + 1; });
+        const chs = [...new Set(good.map((g) => g.chapter))];
+        const imp = h('button', { class: 'btn gold', id: 'ti_go', disabled: good.length ? null : '' }, 'Import ' + good.length + ' questions');
+        imp.addEventListener('click', () => doImport(imp));
+        out.replaceChildren(h('div', { class: 'card' },
+          h('div', { class: 'msg ' + (good.length ? 'ok' : 'err') }, good.length + ' questions are ready' + (bad.length ? ', ' + bad.length + ' rows have a problem and will be skipped.' : '.')),
+          good.length ? h('p', {}, QTYPES.filter((t) => byT[t]).map((t) => t + ': ' + byT[t]).join('   |   ')) : null,
+          good.length ? h('p', {}, 'Chapters: ' + chs.join(', ')) : null,
+          bad.length ? h('div', {}, h('b', {}, 'Rows with a problem'), h('ul', {}, bad.slice(0, 15).map((b) => h('li', {}, 'Row ' + b.line + ': ' + b.why)), bad.length > 15 ? h('li', {}, '... and ' + (bad.length - 15) + ' more.') : null)) : null,
+          good.length ? h('div', { style: 'margin-top:6px' }, h('b', {}, 'First question'), h('p', {}, good[0].question), h('p', { style: 'color:var(--muted)' }, good[0].options.map((o, i) => (good[0].qtype === 'True/False' ? '' : LET[i] + '. ') + o).join('   ') + '   Answer: ' + good[0].answer)) : null,
+          imp));
+      } catch (e) { say('err', errText(e)); }
+    });
+    async function doImport(btn) {
+      if (!parsed) return;
+      btn.disabled = true; say('info', 'Importing...');
+      try {
+        const mediums = mcs.filter((c) => c.checked).map((c) => c.value); let added = 0, dup = 0;
+        for (const md of mediums) {
+          const have = new Set();
+          for (const ch of [...new Set(parsed.good.map((g) => g.chapter))]) {
+            const ex = (await SB.select('qbank?select=question,options&standard=eq.' + std.value + '&medium=eq.' + encodeURIComponent(md) + '&subject=eq.' + encodeURIComponent(subj.value) + '&chapter=eq.' + encodeURIComponent(ch))) || [];
+            ex.forEach((x) => have.add(ch.toLowerCase() + '|' + x.question.toLowerCase() + '|' + (x.options || []).join('~').toLowerCase()));
+          }
+          const fresh = parsed.good.filter((g) => !have.has(g.chapter.toLowerCase() + '|' + g.question.toLowerCase() + '|' + g.options.join('~').toLowerCase()));
+          dup += parsed.good.length - fresh.length;
+          const rows = fresh.map((g) => ({ standard: std.value, medium: md, subject: subj.value, chapter: g.chapter, qtype: g.qtype, question: g.question, options: g.options, answer: g.answer, explanation: g.explanation, difficulty: g.difficulty, marks: g.marks }));
+          for (let i = 0; i < rows.length; i += 100) { say('info', md + ': importing ' + Math.min(i + 100, rows.length) + ' of ' + rows.length + '...'); await SB.insert('qbank', rows.slice(i, i + 100)); }
+          added += rows.length;
+        }
+        say('ok', added + ' questions added to the question bank' + (dup ? ' (' + dup + ' were already there and were skipped)' : '') + '.'); out.replaceChildren(); file.value = ''; parsed = null;
+      } catch (e) { btn.disabled = false; say('err', errText(e)); }
+    }
+    box.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Import questions from Excel'),
+      h('p', { style: 'color:var(--muted)' }, 'One file can hold one chapter or many (add a Chapter column). Types: MCQ, Odd one out, Correlation (four options, one correct) and True/False.'),
+      h('div', { class: 'grid' }, field('Class', std), field('Subject', subj), field('Chapter (if the file has no Chapter column)', chapter)),
+      h('label', {}, 'Add the questions to these mediums'), h('div', { class: 'row', style: 'gap:14px;margin-bottom:8px' }, MEDIUMS.map((md, i) => h('label', { style: 'display:flex;gap:6px;align-items:center;margin:0;color:var(--ink)' }, mcs[i], md))),
+      field('Excel (.xlsx) or CSV file', file), h('div', { class: 'row', style: 'margin-top:10px' }, check, h('button', { class: 'btn line', onclick: questionTemplate }, 'Download template')), msg), out);
+  }
+
+  async function bankTab(box) {
+    const std = stdSel('tb_std'), med = mediumSel('tb_med'), list = h('div', {}); std.value = '10'; med.value = 'English medium';
+    let confirming = null;
+    async function load() {
+      list.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const rows = (await SB.rpc('bank_summary', { p_std: std.value, p_medium: med.value })) || [];
+        if (!rows.length) return list.replaceChildren(h('div', { class: 'msg info' }, 'No questions yet for this class and medium. Use "Import questions".'));
+        const by = {}; rows.forEach((r) => { ((by[r.subject] = by[r.subject] || {})[r.chapter] = by[r.subject][r.chapter] || {})[r.qtype] = Number(r.n); });
+        list.replaceChildren(...Object.keys(by).map((sj) => h('div', { class: 'card' }, h('h3', {}, sj + ' (' + Object.values(by[sj]).reduce((a, o) => a + Object.values(o).reduce((x, y) => x + y, 0), 0) + ' questions)'),
+          h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Chapter', 'Total', ...QTYPES, ''].map((x) => h('th', {}, x)))),
+            h('tbody', {}, Object.keys(by[sj]).map((ch) => { const o = by[sj][ch], key = sj + '|' + ch;
+              return h('tr', {}, h('td', {}, ch), h('td', {}, String(Object.values(o).reduce((a, b) => a + b, 0))), QTYPES.map((t) => h('td', {}, String(o[t] || 0))),
+                h('td', {}, confirming === key ? h('span', { class: 'row' }, h('button', { class: 'btn red', onclick: async () => { try { await SB.remove('qbank?standard=eq.' + std.value + '&medium=eq.' + encodeURIComponent(med.value) + '&subject=eq.' + encodeURIComponent(sj) + '&chapter=eq.' + encodeURIComponent(ch)); confirming = null; load(); } catch (e) { alert(errText(e)); } } }, 'Yes, delete'), h('button', { class: 'btn line', onclick: () => { confirming = null; load(); } }, 'No'))
+                  : h('button', { class: 'btn line', onclick: () => { confirming = key; load(); } }, 'Delete chapter')));
+            })))))));
+        if (confirming) list.prepend(h('div', { class: 'msg err' }, 'Deleting a chapter removes its questions. Tests already made from them will lose those questions.'));
+      } catch (e) { list.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    std.addEventListener('change', () => { confirming = null; load(); }); med.addEventListener('change', () => { confirming = null; load(); });
+    box.replaceChildren(h('div', { class: 'grid' }, field('Class', std), field('Medium', med)), list); load();
+  }
+
+  async function createTab(box, go) {
+    const std = stdSel('tc_std'), med = mediumSel('tc_med'), subj = subjSel('tc_subj'), count = h('input', { id: 'tc_count', type: 'number', min: '1', value: '50' }), mins = h('input', { id: 'tc_min', type: 'number', min: '1', value: '60' }), title = h('input', { id: 'tc_title', placeholder: 'Leave empty for an automatic title' });
+    std.value = '10'; med.value = 'English medium'; fillSubj2(subj, std.value);
+    const chBox = h('div', {}), msg = h('div', {}); let chs = [], allBox = null, boxes = [];
+    async function loadCh() {
+      chBox.replaceChildren(h('div', { class: 'msg info' }, 'Loading chapters...'));
+      try {
+        const rows = ((await SB.rpc('bank_summary', { p_std: std.value, p_medium: med.value })) || []).filter((r) => r.subject === subj.value);
+        const m = {}; rows.forEach((r) => { m[r.chapter] = (m[r.chapter] || 0) + Number(r.n); }); chs = Object.keys(m).map((c) => [c, m[c]]);
+        if (!chs.length) { boxes = []; return chBox.replaceChildren(h('div', { class: 'msg info' }, 'No questions in the bank for this class, medium and subject yet. Import them first.')); }
+        allBox = h('input', { type: 'checkbox' }); allBox.checked = true;
+        boxes = chs.map(([c]) => { const b = h('input', { type: 'checkbox', value: c }); b.checked = true; return b; });
+        allBox.addEventListener('change', () => boxes.forEach((b) => { b.checked = allBox.checked; }));
+        boxes.forEach((b) => b.addEventListener('change', () => { allBox.checked = boxes.every((x) => x.checked); }));
+        chBox.replaceChildren(h('label', {}, 'Chapters in this test'), h('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--ink);margin:0 0 4px' }, allBox, h('b', {}, 'All chapters (' + chs.reduce((a, c) => a + c[1], 0) + ' questions)')),
+          ...chs.map(([c, n], i) => h('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--ink);margin:0 0 2px 14px' }, boxes[i], c + ' (' + n + ')')));
+      } catch (e) { chBox.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    std.addEventListener('change', () => { fillSubj2(subj, std.value); loadCh(); }); med.addEventListener('change', loadCh); subj.addEventListener('change', loadCh);
+    const make = h('button', { class: 'btn gold', id: 'tc_make' }, 'Create test');
+    make.addEventListener('click', async () => {
+      msg.replaceChildren();
+      const sel = boxes.filter((b) => b.checked).map((b) => b.value), n = Number(count.value), m = Number(mins.value);
+      const err = (t) => msg.replaceChildren(h('div', { class: 'msg err' }, t));
+      if (!boxes.length) return err('There are no questions to make a test from.');
+      if (!sel.length) return err('Please tick at least one chapter.');
+      if (!(n >= 1 && n <= 200) || !Number.isInteger(n)) return err('Number of questions must be a whole number from 1 to 200.');
+      if (!(m >= 1 && m <= 300) || !Number.isInteger(m)) return err('Minutes must be a whole number from 1 to 300.');
+      const avail = chs.filter(([c]) => sel.includes(c)).reduce((a, c) => a + c[1], 0);
+      if (n > avail) return err('Only ' + avail + ' questions are available in the chapters you ticked. Lower the number or tick more chapters.');
+      const all = sel.length === chs.length, name = title.value.trim() || (subj.value + ' - ' + (all ? 'All chapters' : sel.length === 1 ? sel[0] : sel.length + ' chapters') + ' (' + n + ' questions)');
+      make.disabled = true;
+      try { await SB.rpc('create_random_test', { p_title: name, p_standard: std.value, p_medium: med.value, p_subject: subj.value, p_chapters: all ? [] : sel, p_count: n, p_minutes: m }); msg.replaceChildren(h('div', { class: 'msg ok' }, 'Test created. Students of ' + stdLabel(std.value) + ' (' + med.value + ') can see it now.')); make.disabled = false; setTimeout(() => go('tests'), 900); }
+      catch (e) { make.disabled = false; err(errText(e)); }
+    });
+    box.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Create a random test'),
+      h('p', { style: 'color:var(--muted)' }, 'The questions are picked at random from the chapters you tick, from all four types. Every test you create gets its own random set.'),
+      h('div', { class: 'grid' }, field('Class', std), field('Medium', med), field('Subject', subj), field('Number of questions', count), field('Time (minutes)', mins), field('Title (optional)', title)), chBox, msg, make)); loadCh();
+  }
+
+  async function testsTab(box, go) {
+    const stdF = h('select', { id: 'tt_std' }, h('option', { value: '' }, 'All classes'), TS_STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+    const list = h('div', {}); let rows = [], confirming = null, names = true;
+    const namesBox = h('input', { type: 'checkbox', id: 'tt_names' });
+    function draw() {
+      const rs2 = rows.filter((t) => !stdF.value || t.standard === stdF.value);
+      list.replaceChildren(h('p', { style: 'color:var(--muted)' }, rs2.length + ' tests'), ...rs2.map((t) => h('div', { class: 'card' },
+        h('b', {}, t.title), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, [stdLabel(t.standard), t.medium, t.subject, t.kind, t.question_ids.length + ' questions', t.duration_min + ' min', nz(t.total_marks) + ' marks'].join('  |  ')),
+        h('div', { class: 'row' }, h('span', { class: 'pill' + (t.active ? '' : ' bad') }, t.active ? 'Visible to students' : 'Hidden'),
+          h('button', { class: 'btn', onclick: () => results(t) }, 'Results'),
+          h('button', { class: 'btn line', onclick: async () => { try { await SB.update('tests?id=eq.' + t.id, { active: !t.active }); t.active = !t.active; draw(); } catch (e) { alert(errText(e)); } } }, t.active ? 'Hide' : 'Show'),
+          confirming === t.id ? h('span', { class: 'row' }, h('button', { class: 'btn red', onclick: async () => { try { await SB.remove('tests?id=eq.' + t.id); rows = rows.filter((x) => x.id !== t.id); confirming = null; draw(); } catch (e) { alert(errText(e)); } } }, 'Yes, delete with its results'), h('button', { class: 'btn line', onclick: () => { confirming = null; draw(); } }, 'No'))
+            : h('button', { class: 'btn line', onclick: () => { confirming = t.id; draw(); } }, 'Delete')))));
+    }
+    async function results(t) {
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Loading results...'));
+      try {
+        const rk = (await SB.rpc('test_ranks', { p_test: t.id })) || [];
+        const back = h('button', { class: 'btn line', onclick: () => go('tests') }, 'Back to tests');
+        if (!rk.length) return box.replaceChildren(h('div', { class: 'row' }, back), h('h3', {}, t.title), h('div', { class: 'msg info' }, 'No student has submitted this test yet.'));
+        const ids = rk.map((r) => r.student_id);
+        const [studs, att, qs] = await Promise.all([SB.select('students?select=id,roll_no,full_name&id=in.(' + ids.join(',') + ')'), SB.select('attempts?select=student_id,answers&test_id=eq.' + t.id),
+          SB.select('qbank?select=id,chapter,qtype,question,answer&id=in.(' + t.question_ids.join(',') + ')')]);
+        const sm = {}; (studs || []).forEach((s) => { sm[s.id] = s; });
+        const right = {}, tried = {}; (qs || []).forEach((q) => { right[q.id] = 0; tried[q.id] = 0; });
+        (att || []).forEach((a) => { (qs || []).forEach((q) => { tried[q.id]++; if ((a.answers || {})[q.id] === q.answer) right[q.id]++; }); });
+        const chap = {}; (qs || []).forEach((q) => { const c = (chap[q.chapter] = chap[q.chapter] || { r: 0, t: 0 }); c.r += right[q.id]; c.t += tried[q.id]; });
+        const hard = (qs || []).map((q) => ({ q, p: tried[q.id] ? (100 * right[q.id]) / tried[q.id] : 0 })).sort((a, b) => a.p - b.p).slice(0, 5);
+        let again = null;
+        const tbl = () => h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Rank', 'Roll', 'Name', 'Score', '%', 'Time', ''].map((x) => h('th', {}, x)))),
+          h('tbody', {}, rk.map((r) => { const s = sm[r.student_id] || {}; return h('tr', {}, h('td', {}, String(r.rank)), h('td', {}, s.roll_no || ''), h('td', {}, s.full_name || ''), h('td', {}, nz(r.score) + ' / ' + nz(r.total)), h('td', {}, pct1(r.percent) + '%'), h('td', {}, mmss(r.seconds_taken)),
+            h('td', {}, again === r.student_id ? h('span', { class: 'row' }, h('button', { class: 'btn red', onclick: async () => { try { await SB.remove('attempts?test_id=eq.' + t.id + '&student_id=eq.' + r.student_id); results(t); } catch (e) { alert(errText(e)); } } }, 'Yes, remove result'), h('button', { class: 'btn line', onclick: () => { again = null; paint(); } }, 'No'))
+              : h('button', { class: 'btn line', onclick: () => { again = r.student_id; paint(); } }, 'Allow another attempt'))); }))));
+        const wrap = h('div', {});
+        const paint = () => wrap.replaceChildren(tbl());
+        paint();
+        box.replaceChildren(h('div', { class: 'row' }, back), h('h3', {}, t.title), h('p', { style: 'color:var(--muted)' }, rk.length + ' students have submitted. Highest ' + nz(Math.max(...rk.map((r) => Number(r.score)))) + ' of ' + nz(rk[0].total) + '.'), wrap,
+          h('div', { class: 'card' }, h('h3', {}, 'Chapter-wise, whole class'), Object.keys(chap).map((c) => { const p = chap[c].t ? (100 * chap[c].r) / chap[c].t : 0; return tsBar(c, p, pct1(p) + '%'); })),
+          h('div', { class: 'card' }, h('h3', {}, 'Questions most students got wrong'), hard.map((x) => h('div', { style: 'margin:0 0 8px' }, h('b', {}, pct1(x.p) + '% correct'), h('div', {}, x.q.question), h('div', { style: 'color:var(--muted);font-size:13px' }, x.q.chapter + ' | ' + x.q.qtype + ' | Answer: ' + x.q.answer)))));
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    try {
+      rows = (await SB.select('tests?select=*&order=created_at.desc')) || [];
+      const st = await SB.select('settings?select=value&key=eq.show_leaderboard_names'); names = !(st && st[0] && st[0].value === false);
+    } catch (e) { return box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    namesBox.checked = names;
+    namesBox.addEventListener('change', async () => { try { await SB.upsert('settings', [{ key: 'show_leaderboard_names', value: namesBox.checked }], 'key'); } catch (e) { alert(errText(e)); namesBox.checked = !namesBox.checked; } });
+    stdF.addEventListener('change', draw);
+    box.replaceChildren(h('div', { class: 'grid' }, field('Show tests of', stdF)), h('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--ink);margin:8px 0' }, namesBox, 'Show the names of the top 3 students on the result page'),
+      rows.length ? list : h('div', { class: 'msg info' }, 'No tests yet. Use "Create test" after importing questions.')); draw();
+  }
+
+  const tsBar = (label, p, text) => h('div', { class: 'ts-bar' }, h('div', { class: 'ts-bl' }, h('span', {}, label), h('b', {}, text)), h('div', { class: 'ts-track' }, h('i', { style: 'width:' + Math.max(0, Math.min(100, p)) + '%' })));
+
+  // ---- Test Series: student ----
+  function myTestsScreen() {
+    const root = h('div', {}), box = h('div', {});
+    root.append(h('h2', {}, 'Test Series'), box);
+    const keyOf = (id) => 'sk_test_' + id;
+    const store = { get(id) { try { return JSON.parse(sessionStorage.getItem(keyOf(id)) || 'null'); } catch (e) { return null; } }, set(id, v) { try { sessionStorage.setItem(keyOf(id), JSON.stringify(v)); } catch (e) { /* the test still works */ } }, del(id) { try { sessionStorage.removeItem(keyOf(id)); } catch (e) { /* nothing to remove */ } } };
+    async function list() {
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Loading tests...'));
+      try {
+        const [tests, atts] = await Promise.all([SB.select('tests?select=id,title,subject,chapters,kind,duration_min,total_marks,question_ids&active=eq.true&order=created_at.desc'), SB.select('attempts?select=test_id,score,total')]);
+        const done = {}; (atts || []).forEach((a) => { done[a.test_id] = a; });
+        if (!(tests || []).length) return box.replaceChildren(h('div', { class: 'msg info' }, 'No tests are available for you yet.'));
+        const todo = tests.filter((t) => !done[t.id]), finished = tests.filter((t) => done[t.id]);
+        const card = (t) => h('div', { class: 'card' }, h('b', {}, t.title), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, [t.subject, t.question_ids.length + ' questions', t.duration_min + ' minutes', nz(t.total_marks) + ' marks'].join('  |  ')),
+          done[t.id] ? h('div', { class: 'row' }, h('b', {}, 'Score ' + nz(done[t.id].score) + ' / ' + nz(done[t.id].total)), h('button', { class: 'btn', onclick: () => result(t) }, 'View result'))
+            : h('button', { class: 'btn gold', onclick: () => intro(t) }, store.get(t.id) ? 'Continue test' : 'Start test'));
+        box.replaceChildren(todo.length ? h('h3', {}, 'To attempt') : null, ...todo.map(card), finished.length ? h('h3', {}, 'Done') : null, ...finished.map(card));
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    function intro(t) {
+      if (store.get(t.id)) return run(t);
+      box.replaceChildren(h('button', { class: 'btn line', onclick: list }, 'Back'), h('div', { class: 'card' }, h('h3', {}, t.title),
+        h('p', {}, t.question_ids.length + ' questions, ' + nz(t.total_marks) + ' marks, ' + t.duration_min + ' minutes.'),
+        h('ul', {}, h('li', {}, 'You can attempt this test only once.'), h('li', {}, 'The timer starts when you press Start and does not stop. When time ends, your answers are submitted.'), h('li', {}, 'You can go back and change answers before you submit. Unanswered questions get no marks and nothing is cut for wrong answers.')),
+        h('button', { class: 'btn gold', id: 'ts_start', onclick: () => run(t) }, 'Start test')));
+    }
+    async function run(t) {
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Opening the test...'));
+      let qs;
+      try { qs = (await SB.rpc('open_test', { p_test: t.id })) || []; } catch (e) { if (/Already submitted/i.test(errText(e))) { store.del(t.id); return result(t); } return box.replaceChildren(h('button', { class: 'btn line', onclick: list }, 'Back'), h('div', { class: 'msg err' }, errText(e))); }
+      let st = store.get(t.id); if (!st || !st.start) { st = { start: Date.now(), answers: {} }; store.set(t.id, st); }
+      let i = 0, ending = false, timer = null;
+      const qEl = h('div', { class: 'card' }), pal = h('div', { class: 'ts-pal' }), tEl = h('b', { id: 'ts_timer' }), head = h('div', { class: 'ts-head' }, h('span', {}, t.title), tEl), msg = h('div', {});
+      const left = () => Math.round(t.duration_min * 60 - (Date.now() - st.start) / 1000);
+      const tick = () => {
+        if (!document.body.contains(tEl)) { clearInterval(timer); return; }
+        const l = left(); tEl.textContent = Math.floor(Math.max(l, 0) / 60) + ':' + String(Math.max(l, 0) % 60).padStart(2, '0'); tEl.className = l < 300 ? 'low' : '';
+        if (l <= 0 && !ending) { clearInterval(timer); submit(true); }
+      };
+      function paint() {
+        const q = qs[i], mine = st.answers[q.id];
+        const opts = q.qtype === 'True/False' ? q.options.map((o) => [o, o]) : q.options.map((o, k) => [LET[k], LET[k] + '.  ' + o]);
+        qEl.replaceChildren(h('div', { style: 'color:var(--muted);margin-bottom:6px' }, 'Question ' + (i + 1) + ' of ' + qs.length + '   |   ' + q.qtype + '   |   ' + nz(q.marks) + (Number(q.marks) === 1 ? ' mark' : ' marks')),
+          h('div', { class: 'ts-q' }, q.question), ...opts.map(([v, label]) => h('button', { class: 'ts-opt' + (mine === v ? ' on' : ''), onclick: () => { st.answers[q.id] = v; store.set(t.id, st); paint(); } }, label)),
+          h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn line', disabled: i === 0 ? '' : null, onclick: () => { i--; paint(); } }, 'Previous'), h('button', { class: 'btn line', onclick: () => { delete st.answers[q.id]; store.set(t.id, st); paint(); } }, 'Clear answer'),
+            i < qs.length - 1 ? h('button', { class: 'btn', onclick: () => { i++; paint(); } }, 'Next') : h('button', { class: 'btn gold', onclick: confirm }, 'Finish test')));
+        pal.replaceChildren(...qs.map((x, k) => h('button', { class: 'ts-n' + (k === i ? ' cur' : '') + (st.answers[x.id] ? ' done' : ''), onclick: () => { i = k; paint(); } }, String(k + 1))));
+      }
+      function confirm() {
+        const n = qs.filter((x) => st.answers[x.id]).length;
+        msg.replaceChildren(h('div', { class: 'card', style: 'border:2px solid var(--gold)' }, h('b', {}, 'You have answered ' + n + ' of ' + qs.length + ' questions' + (n < qs.length ? ' (' + (qs.length - n) + ' not answered).' : '.')), h('p', {}, 'Submit the test now? You cannot change anything after this.'),
+          h('div', { class: 'row' }, h('button', { class: 'btn gold', id: 'ts_yes', onclick: () => submit(false) }, 'Yes, submit'), h('button', { class: 'btn line', onclick: () => msg.replaceChildren() }, 'Go back'))));
+        msg.scrollIntoView({ behavior: 'smooth' });
+      }
+      async function submit(auto) {
+        if (ending) return; ending = true; clearInterval(timer);
+        box.replaceChildren(h('div', { class: 'msg info' }, auto ? 'Time is over. Submitting your answers...' : 'Submitting...'));
+        try {
+          await SB.rpc('submit_test', { p_test: t.id, p_answers: st.answers, p_seconds: Math.min(Math.round((Date.now() - st.start) / 1000), t.duration_min * 60) });
+          store.del(t.id); result(t);
+        } catch (e) {
+          if (/Already submitted/i.test(errText(e))) { store.del(t.id); return result(t); }
+          ending = false; box.replaceChildren(h('div', { class: 'msg err' }, errText(e) + ' Your answers are safe on this phone. Check the internet and press Try again.'), h('button', { class: 'btn gold', onclick: () => submit(false) }, 'Try again'));
+        }
+      }
+      box.replaceChildren(head, qEl, pal, msg); paint(); tick(); timer = setInterval(tick, 1000);
+    }
+    async function result(t) {
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Preparing your result...'));
+      try {
+        const [an, rv] = await Promise.all([SB.rpc('test_analysis', { p_test: t.id }), SB.rpc('test_review', { p_test: t.id })]);
+        box.replaceChildren(resultNode(t, an, rv || [], list));
+      } catch (e) { box.replaceChildren(h('button', { class: 'btn line', onclick: list }, 'Back'), h('div', { class: 'msg err' }, errText(e))); }
+    }
+    list();
+    return root;
+  }
+
+  // The result page: score, accuracy, rank, grade, chapter-wise analysis and the answers.
+  function resultNode(t, an, rv, back) {
+    const total = rv.length, att = an.correct + an.wrong, acc = att ? (100 * an.correct) / att : 0, g = gradeOf(Number(an.percent));
+    const byT = {}; rv.forEach((r) => { const o = (byT[r.qtype] = byT[r.qtype] || { c: 0, w: 0, s: 0 }); if (!r.your_answer) o.s++; else if (r.your_answer === r.right_answer) o.c++; else o.w++; });
+    const byC = {}; rv.forEach((r) => { const o = (byC[r.chapter] = byC[r.chapter] || { c: 0, n: 0 }); o.n++; if (r.your_answer === r.right_answer) o.c++; });
+    const byD = {}; rv.forEach((r) => { if (r.difficulty) { const o = (byD[r.difficulty] = byD[r.difficulty] || { c: 0, n: 0 }); o.n++; if (r.your_answer === r.right_answer) o.c++; } });
+    const dot = (cls, label, n) => h('div', { class: 'ts-line' }, h('span', { class: 'ts-dot ' + cls }), h('span', {}, label), h('b', {}, String(n)));
+    const stack = (o) => { const n = o.c + o.w + o.s || 1; return h('div', { class: 'ts-stack' }, h('i', { class: 'g', style: 'width:' + (100 * o.c) / n + '%' }), h('i', { class: 'r', style: 'width:' + (100 * o.w) / n + '%' }), h('i', { class: 'n', style: 'width:' + (100 * o.s) / n + '%' })); };
+    let filt = 'all'; const revBox = h('div', {}), fb = h('div', { class: 'row', style: 'margin:6px 0' });
+    const paintRev = () => {
+      fb.replaceChildren(...[['all', 'All'], ['wrong', 'Wrong'], ['skipped', 'Not answered']].map(([id, l]) => h('button', { class: 'btn ' + (filt === id ? '' : 'line'), onclick: () => { filt = id; paintRev(); } }, l)));
+      const rows = rv.filter((r) => filt === 'all' || (filt === 'wrong' && r.your_answer && r.your_answer !== r.right_answer) || (filt === 'skipped' && !r.your_answer));
+      revBox.replaceChildren(...(rows.length ? rows.map((r) => h('div', { class: 'ts-rv' }, h('div', { style: 'color:var(--muted);font-size:13px' }, 'Q' + r.ord + '  |  ' + r.chapter + '  |  ' + r.qtype),
+        h('div', { class: 'ts-q' }, r.question),
+        ...r.options.map((o, k) => { const v = r.qtype === 'True/False' ? o : LET[k], isR = v === r.right_answer, isY = v === r.your_answer;
+          return h('div', { class: 'ts-ro' + (isR ? ' right' : isY ? ' wrong' : '') }, (r.qtype === 'True/False' ? '' : v + '.  ') + o + (isR ? '   (correct answer)' : '') + (isY && !isR ? '   (your answer)' : '')); }),
+        !r.your_answer ? h('div', { style: 'color:var(--muted)' }, 'You did not answer this question.') : null, r.explanation ? h('div', { class: 'msg info', style: 'margin-top:6px' }, r.explanation) : null)) : [h('div', { class: 'msg info' }, 'Nothing to show here.')]));
+    };
+    paintRev();
+    return h('div', { class: 'ts-res' }, h('div', { class: 'row' }, h('button', { class: 'btn line', onclick: back }, 'Back to tests')), h('h3', {}, t.title),
+      h('div', { class: 'card ts-c' }, h('div', { class: 'ts-k' }, 'SCORE'), h('div', { class: 'ts-big' }, nz(an.score)), h('div', { class: 'ts-k' }, 'OUT OF ' + nz(an.total)), h('div', { style: 'margin:6px 0' }, 'Time taken: ' + mmss(an.seconds)),
+        tsBar('Score', Number(an.percent), pct1(an.percent) + '%'), h('div', { class: 'ts-k', style: 'margin-bottom:10px' }, 'Accuracy of the questions you answered: ' + pct1(acc) + '%'),
+        dot('q', 'Total questions', total), dot('g', 'Correct answers', an.correct), dot('r', 'Incorrect answers', an.wrong), dot('n', 'Not answered', an.skipped)),
+      h('div', { class: 'card' }, h('h3', {}, 'Summary by question type'), Object.keys(byT).map((k) => h('div', { style: 'margin-bottom:8px' }, h('div', { class: 'ts-bl' }, h('span', {}, k), h('span', { style: 'color:var(--muted)' }, byT[k].c + ' correct, ' + byT[k].w + ' wrong, ' + byT[k].s + ' not answered')), stack(byT[k])))),
+      h('div', { class: 'card' }, h('h3', {}, 'Your rank'), h('div', { class: 'ts-two' }, h('div', {}, h('div', { class: 'ts-k' }, 'RANK'), h('div', { class: 'ts-big2' }, an.rank + ' / ' + an.attempted)), h('div', {}, h('div', { class: 'ts-k' }, 'PERCENTILE'), h('div', { class: 'ts-big2' }, pct1(an.percentile)))),
+        (an.leaderboard || []).length ? h('div', { style: 'margin-top:8px' }, h('div', { class: 'ts-k' }, 'LEADERBOARD'), an.leaderboard.map((l) => h('div', { class: 'ts-lb' }, h('span', { class: 'ts-medal m' + Math.min(l.rank, 3) }, String(l.rank)), h('span', { style: 'flex:1' }, l.name), h('span', {}, nz(l.score) + ' marks'), h('span', { style: 'color:var(--muted)' }, mmss(l.seconds))))) : null),
+      h('div', { class: 'card' }, h('div', { class: 'ts-two' }, h('div', {}, h('div', { class: 'ts-k' }, 'YOUR GRADE'), h('div', { class: 'ts-big2' }, g)), h('div', {}, h('div', { class: 'ts-k' }, 'HIGHEST MARKS'), h('div', { class: 'ts-big2' }, nz(an.highest))), h('div', {}, h('div', { class: 'ts-k' }, 'AVERAGE MARKS'), h('div', { class: 'ts-big2' }, nz(an.average)))),
+        h('p', { style: 'margin:8px 0 0' }, GRADE_NOTE[g])),
+      h('div', { class: 'card' }, h('h3', {}, 'Chapter-wise'), Object.keys(byC).map((c) => tsBar(c + '  (' + byC[c].c + ' of ' + byC[c].n + ')', (100 * byC[c].c) / byC[c].n, pct1((100 * byC[c].c) / byC[c].n) + '%')),
+        Object.keys(byC).length > 1 ? h('p', { style: 'color:var(--muted);margin:6px 0 0' }, 'Revise first: ' + Object.keys(byC).sort((a, b) => byC[a].c / byC[a].n - byC[b].c / byC[b].n)[0]) : null),
+      Object.keys(byD).length ? h('div', { class: 'card' }, h('h3', {}, 'By difficulty'), ['Easy', 'Medium', 'Hard'].filter((d) => byD[d]).map((d) => tsBar(d + '  (' + byD[d].c + ' of ' + byD[d].n + ')', (100 * byD[d].c) / byD[d].n, pct1((100 * byD[d].c) / byD[d].n) + '%'))) : null,
+      h('div', { class: 'card' }, h('h3', {}, 'Your answers'), fb, revBox));
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -1203,12 +1579,12 @@ body.viewing{overflow:hidden}
     const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
-    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['profile', 'Profile']]
+    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['profile', 'Profile']]
       : p.role === 'teacher' ? [['profile', 'Profile']]
-      : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['profile', 'Profile']];
+      : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
