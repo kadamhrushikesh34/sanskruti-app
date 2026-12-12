@@ -10,6 +10,36 @@
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}.cal-c{text-align:center;padding:8px 0;border-radius:8px;font-size:14px}
 .cal-c.head{color:var(--muted);font-size:12px;padding:2px 0}.cal-c.day{background:#f4f5f9}.cal-c.p{background:var(--ok);color:#fff}.cal-c.a{background:var(--bad);color:#fff}.cal-c.hol{background:#c9ccd8;color:#333}
 .dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}.dot.p{background:var(--ok)}.dot.a{background:var(--bad)}.dot.hol{background:#c9ccd8}
+
+.pick{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:6px;font:inherit;cursor:pointer}
+.rc-wrap{display:flex;justify-content:center;overflow-x:auto}
+.rcpt{width:794px;min-height:1000px;background:#fff;color:#14231a;font-family:Georgia,'Times New Roman',serif;border:1px solid #cfe5d6;position:relative;padding-bottom:70px;flex:none;box-sizing:border-box}
+.rc-top{background:#166534;color:#fff;font-style:italic;text-align:right;padding:10px 28px;font-size:14px;letter-spacing:.5px}
+.rc-head{text-align:center;padding:16px 24px 6px}.rc-head img{width:84px;height:84px;object-fit:contain}
+.rc-name{font-weight:700;font-size:30px;letter-spacing:1.5px;color:#166534;margin-top:4px}.rc-name2{font-weight:700;font-size:17px;letter-spacing:6px;color:#166534}
+.rc-small{font-family:Arial,sans-serif;font-size:12px;color:#556;margin-top:3px}
+.rc-pill{margin:14px auto;width:fit-content;background:#166534;color:#fff;font-family:Arial,sans-serif;font-weight:700;letter-spacing:2px;padding:8px 34px;border-radius:999px;font-size:15px}
+.rc-box{margin:10px 40px;border:1px solid #86c79a;background:#ecfdf3;border-radius:8px;padding:12px 16px;font-family:Arial,sans-serif;font-size:14px}
+.rc-box div{display:flex;padding:4px 0}.rc-box span{width:130px;color:#166534}.rc-box b{font-weight:600}
+.rc-tbl{margin:14px 40px;width:calc(100% - 80px);border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px}
+.rc-tbl th{background:#166534;color:#fff;padding:9px 10px;text-align:left}.rc-tbl td{padding:9px 10px;border-bottom:1px solid #cfe5d6}.rc-tbl tr.bal td{background:#dcfce7;font-weight:700}
+.rc-pay{display:flex;gap:20px;margin:14px 40px;font-family:Arial,sans-serif;font-size:14px;align-items:stretch}.rc-pay>div{flex:1}.rc-pay p{margin:6px 0}
+.rc-chip{display:inline-block;background:#dcfce7;border:1px solid #86c79a;color:#166534;padding:3px 12px;border-radius:999px;font-size:12px;font-weight:700}.rc-mode{font-weight:700}
+.rc-tot{background:#ecfdf3;border:1px solid #86c79a;border-radius:8px;text-align:center;padding:14px 10px}.rc-amt{font-size:26px;font-weight:700;color:#166534;margin:6px 0}.rc-tot small{color:#445}
+.rc-sig{display:flex;justify-content:space-between;align-items:flex-end;margin:26px 50px 0}
+.rc-stampbox{text-align:center}.rc-stampbox img{width:120px;height:auto;opacity:.95}.rc-paid{font-family:Arial,sans-serif;font-weight:700;color:#166534;letter-spacing:2px;margin-top:4px;font-size:13px}
+.rc-signbox{text-align:center;font-family:Arial,sans-serif;font-size:13px;min-width:190px}.rc-signbox img{width:150px;height:auto}.rc-line{border-top:1px solid #333;margin:2px 0 4px}
+.rc-foot{position:absolute;left:0;right:0;bottom:0;background:#166534;color:#fff;text-align:center;padding:12px;font-style:italic;font-size:15px}
+#printArea{display:none}
+@media print{
+  body>*:not(#printArea){display:none!important}
+  :root{padding:0!important}
+  body{background:#fff!important;padding:0!important}
+  #printArea{display:block}
+  #printArea .rcpt{zoom:1!important;border:0;width:210mm;height:296mm;min-height:0;margin:0;overflow:hidden}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea .tbl th{position:static}
+}
 `;
   document.head.append(extraCss);
   const STDS = ['5', '6', '7', '8', '9', '10', 'MSCIT'];
@@ -297,6 +327,239 @@
     return h('div', {}, h('h2', {}, 'My attendance'), box);
   }
 
+
+  // ---- fees and receipts ----
+  const VIA = ['PhonePe', 'Google Pay', 'Paytm', 'Net banking', 'Other'];
+  const money = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rs = (n) => 'Rs. ' + money(n);
+  const W1 = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const W2 = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const w99 = (n) => (n < 20 ? W1[n] : W2[Math.floor(n / 10)] + (n % 10 ? ' ' + W1[n % 10] : ''));
+  function words(n) {
+    n = Math.floor(Number(n) || 0); if (!n) return 'Zero'; const o = [];
+    for (const [v, l] of [[10000000, 'Crore'], [100000, 'Lakh'], [1000, 'Thousand'], [100, 'Hundred']]) { if (n >= v) { const q = Math.floor(n / v); o.push((q >= 100 ? words(q) : w99(q)) + ' ' + l); n %= v; } }
+    if (n) o.push(w99(n)); return o.join(' ');
+  }
+
+  // Download a table as a file that opens in Excel (CSV with a byte-order mark so Marathi and other text stays correct)
+  function downloadCsv(name, header, rows) {
+    const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const text = '﻿' + [header, ...rows].map((r) => r.map(q).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  // Print a piece of the page (the browser's print window also saves it as PDF)
+  function printNode(node, landscape) {
+    let area = document.getElementById('printArea'); if (area) area.remove();
+    area = h('div', { id: 'printArea' }); area.append(node.cloneNode(true)); document.body.append(area);
+    let st = document.getElementById('printPage'); if (st) st.remove();
+    st = h('style', { id: 'printPage' }); st.textContent = '@page{size:A4 ' + (landscape ? 'landscape' : 'portrait') + ';margin:' + (landscape ? '10mm' : '0') + '}'; document.head.append(st);
+    const clean = () => { const x = document.getElementById('printArea'); if (x) x.remove(); window.removeEventListener('afterprint', clean); };
+    window.addEventListener('afterprint', clean); window.print();
+  }
+
+  // The receipt page (A4, green and white)
+  function receiptNode(info) {
+    const { s, p, total, upto } = info, bal = Math.max(total - upto, 0), clear = total > 0 && total - upto <= 0, title = clear ? 'FEE CLEARANCE RECEIPT' : 'FEE RECEIPT';
+    const mode = p.mode + (p.online_via ? ' (' + p.online_via + ')' : '');
+    const kv = [['Receipt No.', p.receipt_no], ['Date', fmtDay(p.paid_on)], ['Student Name', s.full_name], ['Class / Roll', stdLabel(s.standard) + ' / ' + s.roll_no]];
+    const lines = [['Tuition Fee (this payment)', p.amount], ['Total Fee', total], ['Paid So Far', upto], ['Balance', bal]];
+    return h('div', { class: 'rcpt' },
+      h('div', { class: 'rc-top' }, 'Learn | Practice | Excel'),
+      h('div', { class: 'rc-head' }, h('img', { src: 'logo.png', alt: '' }), h('div', { class: 'rc-name' }, 'SANSKRUTI CLASSES'), h('div', { class: 'rc-name2' }, 'SOMTHANE'),
+        h('div', { class: 'rc-small' }, 'At Post Somthane, Tal. Sinnar, Dist. Nashik - 422103'), h('div', { class: 'rc-small' }, 'Director Rushi Kadam: 9623215466 / 9579401530')),
+      h('div', { class: 'rc-pill' }, title),
+      h('div', { class: 'rc-box' }, kv.map(([a, b]) => h('div', {}, h('span', {}, a), h('b', {}, ': ' + b)))),
+      h('table', { class: 'rc-tbl' }, h('thead', {}, h('tr', {}, h('th', { style: 'width:14%' }, 'Sr. No.'), h('th', {}, 'Particulars'), h('th', { style: 'width:26%;text-align:right' }, 'Amount (Rs.)'))),
+        h('tbody', {}, lines.map(([a, b], i) => h('tr', { class: i === 3 ? 'bal' : '' }, h('td', { style: 'text-align:center' }, String(i + 1)), h('td', {}, a), h('td', { style: 'text-align:right' }, money(b)))))),
+      h('div', { class: 'rc-pay' },
+        h('div', {}, h('span', { class: 'rc-chip' }, 'Payment Mode'), h('p', { class: 'rc-mode' }, mode), h('p', {}, 'Amount Paid   : ' + rs(p.amount)), h('p', {}, 'Payment Date : ' + fmtDay(p.paid_on)), p.note ? h('p', {}, 'Note : ' + p.note) : null),
+        h('div', { class: 'rc-tot' }, h('b', {}, 'Total Paid'), h('div', { class: 'rc-amt' }, rs(p.amount)), h('small', {}, '(' + words(p.amount) + ' Only)'))),
+      h('div', { class: 'rc-sig' },
+        h('div', { class: 'rc-stampbox' }, h('img', { src: 'stamp.png', alt: '' }), h('div', { class: 'rc-paid' }, clear ? 'PAID IN FULL' : 'PAID')),
+        h('div', { class: 'rc-signbox' }, h('img', { src: 'sign.png', alt: '' }), h('div', { class: 'rc-line' }), h('b', {}, 'Director'), h('div', {}, 'Rushi Kadam'))),
+      h('div', { class: 'rc-foot' }, 'Your Success... Our Mission...'));
+  }
+  // Show one receipt in place of the page; staff can also send it to the parent on WhatsApp
+  async function openReceipt(info, staff) {
+    const main = document.querySelector('main'); if (!main) return;
+    const node = receiptNode(info), wrap = h('div', { class: 'rc-wrap' }, node);
+    const fit = () => { const w = Math.min(window.innerWidth, 1100) - 24; node.style.zoom = String(Math.min(1, w / 794)); };
+    let wa = null;
+    if (staff) {
+      try {
+        const c = await SB.select('student_contacts?select=mobile,parent_mobile,parent_name&student_id=eq.' + info.s.id);
+        const k = c && c[0]; if (k) {
+          const bal = Math.max(info.total - info.upto, 0);
+          const text = 'नमस्कार ' + (k.parent_name || 'पालक') + ', ' + info.s.full_name + ' (' + stdLabel(info.s.standard) + ') ची फी ' + rs(info.p.amount) + ' मिळाली. पावती क्र. ' + info.p.receipt_no + ', दिनांक ' + fmtDay(info.p.paid_on) + '. एकूण फी: ' + rs(info.total) + ', भरलेली: ' + rs(info.upto) + ', बाकी: ' + rs(bal) + '. धन्यवाद. - संस्कृती क्लासेस, सोमठाणे';
+          wa = 'https://wa.me/91' + (k.parent_mobile || k.mobile) + '?text=' + encodeURIComponent(text);
+        }
+      } catch (e) { wa = null; }
+    }
+    main.replaceChildren(h('div', { class: 'row', style: 'margin-bottom:10px' },
+      h('button', { class: 'btn line', onclick: () => { window.removeEventListener('resize', fit); render(); } }, 'Back'),
+      h('button', { class: 'btn', onclick: () => printNode(node, false) }, 'Download / Print receipt'),
+      wa ? h('a', { class: 'btn gold', href: wa, target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Send to parent on WhatsApp') : null),
+      h('p', { style: 'color:var(--muted);margin:0 0 8px' }, 'In the print window, choose "Save as PDF" as the printer to download it.'), wrap);
+    fit(); window.addEventListener('resize', fit); window.scrollTo(0, 0);
+  }
+  function receiptInfo(s, pays, p, total) {
+    const upto = pays.filter((x) => x.created_at <= p.created_at).reduce((a, x) => a + Number(x.amount), 0);
+    return { s, p, total: Number(total || 0), upto };
+  }
+
+  // Director: collect fees, pending report, payments report
+  function feesScreen() {
+    const tabs = [['collect', 'Collect fee'], ['pending', 'Pending fees'], ['paid', 'Payments']];
+    const body = h('div', {});
+    const bar = h('div', { class: 'row', style: 'margin-bottom:10px' });
+    const show = (t) => { state.feeTab = t; bar.replaceChildren(...tabs.map(([id, l]) => h('button', { class: 'btn ' + (t === id ? '' : 'line'), onclick: () => show(id) }, l))); body.replaceChildren(({ collect: collectFee, pending: pendingFees, paid: paymentsReport }[t])()); };
+    setTimeout(() => show(state.feeTab || 'collect'), 0);
+    return h('div', {}, h('h2', {}, 'Fees'), bar, body);
+  }
+
+  function collectFee() {
+    const q = h('input', { id: 'f_q', placeholder: 'Search student by name, roll number or mobile' });
+    const list = h('div', {}), detail = h('div', {});
+    let all = [];
+    function drawList() {
+      const t = q.value.trim().toLowerCase();
+      if (!t) return list.replaceChildren();
+      const hit = all.filter((r) => [r.full_name, r.roll_no, r.mobile || ''].join(' ').toLowerCase().includes(t)).slice(0, 8);
+      list.replaceChildren(...(hit.length ? hit.map((r) => h('button', { class: 'pick', onclick: () => { q.value = ''; list.replaceChildren(); open(r); } }, h('b', {}, r.roll_no), '  ', r.full_name, '  ', h('span', { style: 'color:var(--muted)' }, stdLabel(r.standard) + (r.mobile ? '  |  ' + r.mobile : '')))) : [h('div', { class: 'msg info' }, 'No student found.')]));
+    }
+    async function open(r) {
+      detail.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const [fs, pays] = await Promise.all([SB.select('fee_totals?select=total_fee&student_id=eq.' + r.student_id), SB.select('payments?select=*&student_id=eq.' + r.student_id + '&order=created_at.asc')]);
+        draw(r, fs && fs[0] ? Number(fs[0].total_fee) : 0, pays || []);
+      } catch (e) { detail.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    function draw(r, total, pays) {
+      const paid = pays.reduce((a, x) => a + Number(x.amount), 0), pend = Math.max(total - paid, 0), msg = h('div', {});
+      const tot = h('input', { id: 'f_total', inputmode: 'decimal', value: total || '', placeholder: 'Total fee in Rs.' });
+      tot.addEventListener('input', () => { tot.value = tot.value.replace(/[^0-9.]/g, ''); });
+      const saveTot = h('button', { class: 'btn line', onclick: async () => {
+        const v = Number(tot.value); msg.replaceChildren();
+        if (!(v >= 0) || tot.value === '') return msg.append(h('div', { class: 'msg err' }, 'Please enter the total fee.'));
+        try { await SB.upsert('fee_totals', [{ student_id: r.student_id, total_fee: v, updated_at: new Date().toISOString() }], 'student_id'); draw(r, v, pays); } catch (e) { msg.append(h('div', { class: 'msg err' }, errText(e))); }
+      } }, 'Save total fee');
+      const amt = h('input', { id: 'f_amt', inputmode: 'decimal', placeholder: 'Amount in Rs.' });
+      amt.addEventListener('input', () => { amt.value = amt.value.replace(/[^0-9.]/g, ''); });
+      const dt = h('input', { id: 'f_date', type: 'date', value: todayIso(), max: todayIso() });
+      const mode = h('select', { id: 'f_mode' }, h('option', { value: 'Cash' }, 'Cash'), h('option', { value: 'Online' }, 'Online'));
+      const via = h('select', { id: 'f_via' }, h('option', { value: '' }, 'Select app or bank'), VIA.map((v) => h('option', { value: v }, v)));
+      const viaBox = h('div', { hidden: true }, field('Paid through', via));
+      mode.addEventListener('change', () => { viaBox.hidden = mode.value !== 'Online'; });
+      const note = h('input', { id: 'f_note', placeholder: 'Optional note' });
+      const rec = h('button', { class: 'btn gold', id: 'f_save', onclick: async () => {
+        msg.replaceChildren(); const a = Number(amt.value);
+        if (!(total > 0)) return msg.append(h('div', { class: 'msg err' }, 'Please save the total fee first.'));
+        if (!(a > 0)) return msg.append(h('div', { class: 'msg err' }, 'Please enter the amount.'));
+        if (a > pend) return msg.append(h('div', { class: 'msg err' }, 'The amount is more than the pending fee (' + rs(pend) + ').'));
+        if (!dt.value || dt.value > todayIso()) return msg.append(h('div', { class: 'msg err' }, 'Please choose a valid date, not in the future.'));
+        if (mode.value === 'Online' && !via.value) return msg.append(h('div', { class: 'msg err' }, 'Please select how it was paid (PhonePe, Google Pay, Paytm, Net banking or Other).'));
+        rec.disabled = true;
+        try {
+          const row = await SB.rpc('record_payment', { p_student: r.student_id, p_amount: a, p_paid_on: dt.value, p_mode: mode.value, p_via: mode.value === 'Online' ? via.value : null, p_note: note.value.trim() || null });
+          const p = Array.isArray(row) ? row[0] : row; const np = pays.concat([p]);
+          r.paid = Number(r.paid || 0) + a; r.pending = Math.max(total - r.paid, 0);
+          draw(r, total, np); detail.prepend(h('div', { class: 'msg ok' }, 'Payment saved. Receipt ' + p.receipt_no + '.'));
+          openReceipt(receiptInfo({ id: r.student_id, full_name: r.full_name, standard: r.standard, roll_no: r.roll_no }, np, p, total), true);
+        } catch (e) { rec.disabled = false; msg.append(h('div', { class: 'msg err' }, errText(e))); }
+      } }, 'Save payment and make receipt');
+      detail.replaceChildren(
+        h('div', { class: 'card' }, h('h3', {}, r.roll_no + '  ' + r.full_name), h('p', { style: 'margin:0;color:var(--muted)' }, stdLabel(r.standard)),
+          h('div', { class: 'row', style: 'margin:10px 0;gap:18px' }, h('div', {}, h('small', {}, 'Total fee'), h('div', {}, h('b', {}, rs(total)))), h('div', {}, h('small', {}, 'Paid'), h('div', {}, h('b', {}, rs(paid)))), h('div', {}, h('small', {}, 'Pending'), h('div', {}, h('b', { style: 'color:' + (pend > 0 ? 'var(--bad)' : 'var(--ok)') }, rs(pend))))),
+          field('Total fee for this student (Rs.)', tot), h('div', { style: 'margin-top:8px' }, saveTot)),
+        h('div', { class: 'card' }, h('h3', {}, 'New payment'), h('div', { class: 'grid' }, field('Amount (Rs.)', amt), field('Date', dt), field('Mode', mode), viaBox, field('Note', note)), msg, h('div', { style: 'margin-top:10px' }, rec)),
+        h('div', { class: 'card' }, h('h3', {}, 'Payments so far'), pays.length ? h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Receipt', 'Date', 'Amount', 'Mode', ''].map((x) => h('th', {}, x)))),
+          h('tbody', {}, pays.map((p) => h('tr', {}, h('td', {}, p.receipt_no), h('td', {}, fmtDay(p.paid_on)), h('td', {}, money(p.amount)), h('td', {}, p.mode + (p.online_via ? ' (' + p.online_via + ')' : '')),
+            h('td', {}, h('button', { class: 'btn line', onclick: () => openReceipt(receiptInfo({ id: r.student_id, full_name: r.full_name, standard: r.standard, roll_no: r.roll_no }, pays, p, total), true) }, 'Receipt'))))))) : h('p', { style: 'margin:0;color:var(--muted)' }, 'No payment yet.')));
+    }
+    q.addEventListener('input', drawList);
+    Promise.all([SB.select('fee_summary?select=*&status=eq.active&order=standard.asc,roll_no.asc'), SB.select('student_contacts?select=student_id,mobile')]).then(([fs, cs]) => {
+      const m = {}; (cs || []).forEach((c) => { m[c.student_id] = c.mobile; }); all = (fs || []).map((r) => Object.assign({ mobile: m[r.student_id] }, r));
+    }, (e) => detail.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    return h('div', {}, q, list, h('div', { style: 'margin-top:10px' }, detail));
+  }
+
+  function pendingFees() {
+    const std = h('select', { id: 'p_std' }, h('option', { value: '' }, 'All classes'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    let rows = [], contacts = {};
+    const sel = () => rows.filter((r) => !std.value || r.standard === std.value);
+    function draw() {
+      const list = sel(), pend = list.filter((r) => Number(r.pending) > 0).sort((a, b) => Number(b.pending) - Number(a.pending));
+      const sum = (a, k) => a.reduce((x, r) => x + Number(r[k] || 0), 0);
+      const by = STDS.map((s) => { const g = rows.filter((r) => r.standard === s); return { s, n: g.length, np: g.filter((r) => Number(r.pending) > 0).length, t: sum(g, 'total_fee'), p: sum(g, 'paid'), d: sum(g, 'pending') }; }).filter((g) => g.n);
+      const report = h('div', { id: 'pend_report' },
+        h('h3', {}, 'Pending fees' + (std.value ? ': ' + stdLabel(std.value) : ': all classes')),
+        h('p', { style: 'margin:0 0 8px' }, pend.length + ' students have pending fee. Total pending ', h('b', {}, rs(sum(pend, 'pending'))), '.'),
+        h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Class', 'Roll', 'Name', 'Total', 'Paid', 'Pending', 'Parent mobile'].map((x) => h('th', {}, x)))),
+          h('tbody', {}, pend.map((r) => h('tr', {}, h('td', {}, stdLabel(r.standard)), h('td', {}, r.roll_no), h('td', {}, r.full_name), h('td', {}, money(r.total_fee)), h('td', {}, money(r.paid)), h('td', {}, h('b', {}, money(r.pending))), h('td', {}, (contacts[r.student_id] || {}).parent_mobile || (contacts[r.student_id] || {}).mobile || ''))))), pend.length ? null : h('p', {}, 'No pending fee.')));
+      const reminder = (r) => { const c = contacts[r.student_id] || {}; const n = c.parent_mobile || c.mobile; if (!n) return null; const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', ' + r.full_name + ' (' + stdLabel(r.standard) + ') ची फी ' + rs(r.pending) + ' बाकी आहे. कृपया फी जमा करावी. - संस्कृती क्लासेस, सोमठाणे'; return h('a', { class: 'btn line', href: 'https://wa.me/91' + n + '?text=' + encodeURIComponent(t), target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:6px 10px' }, 'Remind'); };
+      box.replaceChildren(
+        h('div', { class: 'card' }, h('h3', {}, 'Whole institute'), h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Class', 'Students', 'With pending', 'Total fee', 'Collected', 'Pending'].map((x) => h('th', {}, x)))),
+          h('tbody', {}, by.map((g) => h('tr', {}, h('td', {}, stdLabel(g.s)), h('td', {}, String(g.n)), h('td', {}, String(g.np)), h('td', {}, money(g.t)), h('td', {}, money(g.p)), h('td', {}, h('b', {}, money(g.d))))),
+            h('tr', {}, h('td', {}, h('b', {}, 'All')), h('td', {}, h('b', {}, String(rows.length))), h('td', {}, h('b', {}, String(rows.filter((r) => Number(r.pending) > 0).length))), h('td', {}, h('b', {}, money(sum(rows, 'total_fee')))), h('td', {}, h('b', {}, money(sum(rows, 'paid')))), h('td', {}, h('b', {}, money(sum(rows, 'pending')))))))),
+        ),
+        h('div', { class: 'card' }, report,
+          h('div', { class: 'row', style: 'margin-top:10px' },
+            h('button', { class: 'btn', onclick: () => downloadCsv('pending-fees' + (std.value ? '-std-' + std.value : '') + '.csv', ['Class', 'Roll', 'Name', 'Total fee', 'Paid', 'Pending', 'Parent mobile'], pend.map((r) => [stdLabel(r.standard), r.roll_no, r.full_name, r.total_fee, r.paid, r.pending, (contacts[r.student_id] || {}).parent_mobile || (contacts[r.student_id] || {}).mobile || ''])) }, 'Download Excel (CSV)'),
+            h('button', { class: 'btn line', onclick: () => printNode(report, true) }, 'Print or save as PDF')),
+          pend.length ? h('div', { style: 'margin-top:12px' }, h('h3', {}, 'Remind parents on WhatsApp'), h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('tbody', {}, pend.map((r) => h('tr', {}, h('td', {}, r.roll_no + '  ' + r.full_name), h('td', {}, money(r.pending)), h('td', {}, reminder(r))))))), h('p', { style: 'color:var(--muted);margin:6px 0 0' }, 'Each button opens WhatsApp with a ready Marathi message. You press Send yourself.')) : null));
+    }
+    std.addEventListener('change', draw);
+    Promise.all([SB.select('fee_summary?select=*&status=eq.active&order=standard.asc,roll_no.asc'), SB.select('student_contacts?select=student_id,mobile,parent_mobile,parent_name')]).then(([fs, cs]) => { rows = fs || []; (cs || []).forEach((c) => { contacts[c.student_id] = c; }); draw(); }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    return h('div', {}, h('div', { style: 'max-width:260px;margin-bottom:10px' }, std), box);
+  }
+
+  function paymentsReport() {
+    const std = h('select', { id: 'r_std' }, h('option', { value: '' }, 'All classes'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+    const d = new Date(), first = iso(new Date(d.getFullYear(), d.getMonth(), 1));
+    const from = h('input', { id: 'r_from', type: 'date', value: first }), to = h('input', { id: 'r_to', type: 'date', value: todayIso() });
+    const box = h('div', {});
+    async function load() {
+      if (!from.value || !to.value || from.value > to.value) return box.replaceChildren(h('div', { class: 'msg err' }, 'Please choose a valid date range.'));
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        let rows = await SB.select('payments?select=receipt_no,amount,paid_on,mode,online_via,note,students(full_name,roll_no,standard)&paid_on=gte.' + from.value + '&paid_on=lte.' + to.value + '&order=paid_on.asc,created_at.asc');
+        rows = (rows || []).filter((r) => r.students && (!std.value || r.students.standard === std.value));
+        const total = rows.reduce((a, r) => a + Number(r.amount), 0), cash = rows.filter((r) => r.mode === 'Cash').reduce((a, r) => a + Number(r.amount), 0);
+        const report = h('div', { id: 'pay_report' }, h('h3', {}, 'Payments ' + fmtDay(from.value) + ' to ' + fmtDay(to.value) + (std.value ? ', ' + stdLabel(std.value) : '')),
+          h('p', { style: 'margin:0 0 8px' }, rows.length + ' payments. Total ', h('b', {}, rs(total)), '. Cash ' + rs(cash) + ', online ' + rs(total - cash) + '.'),
+          h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Date', 'Receipt', 'Roll', 'Name', 'Class', 'Amount', 'Mode'].map((x) => h('th', {}, x)))),
+            h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, fmtDay(r.paid_on)), h('td', {}, r.receipt_no), h('td', {}, r.students.roll_no), h('td', {}, r.students.full_name), h('td', {}, stdLabel(r.students.standard)), h('td', {}, money(r.amount)), h('td', {}, r.mode + (r.online_via ? ' (' + r.online_via + ')' : ''))))))));
+        box.replaceChildren(h('div', { class: 'card' }, report, h('div', { class: 'row', style: 'margin-top:10px' },
+          h('button', { class: 'btn', onclick: () => downloadCsv('payments-' + from.value + '-to-' + to.value + '.csv', ['Date', 'Receipt', 'Roll', 'Name', 'Class', 'Amount', 'Mode', 'Paid through', 'Note'], rows.map((r) => [fmtDay(r.paid_on), r.receipt_no, r.students.roll_no, r.students.full_name, stdLabel(r.students.standard), r.amount, r.mode, r.online_via || '', r.note || ''])) }, 'Download Excel (CSV)'),
+          h('button', { class: 'btn line', onclick: () => printNode(report, true) }, 'Print or save as PDF'))));
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    [std, from, to].forEach((x) => x.addEventListener('change', load)); setTimeout(load, 0);
+    return h('div', {}, h('div', { class: 'grid' }, field('From', from), field('To', to), field('Class', std)), box);
+  }
+
+  // Student: own fee and receipts
+  function myFeesScreen() {
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    Promise.all([SB.select('students?select=id,full_name,standard,roll_no'), SB.select('fee_totals?select=total_fee'), SB.select('payments?select=*&order=created_at.asc')]).then(([ss, fs, ps]) => {
+      const s = ss && ss[0], total = fs && fs[0] ? Number(fs[0].total_fee) : 0, pays = ps || [];
+      if (!s) return box.replaceChildren(h('div', { class: 'msg info' }, 'No fee details yet.'));
+      const paid = pays.reduce((a, x) => a + Number(x.amount), 0), pend = Math.max(total - paid, 0);
+      const detail = h('div', { hidden: true });
+      box.replaceChildren(
+        h('div', { class: 'card' }, h('h3', {}, 'Fee summary'), h('div', { class: 'row', style: 'gap:18px' }, h('div', {}, h('small', {}, 'Total fee'), h('div', {}, h('b', {}, rs(total)))), h('div', {}, h('small', {}, 'Paid'), h('div', {}, h('b', {}, rs(paid))))),
+          h('button', { class: 'btn line', style: 'margin-top:12px', onclick: () => { detail.hidden = !detail.hidden; } }, 'Fee details')),
+        h('div', { class: 'card' }, h('h3', {}, 'Receipts'), pays.length ? h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Receipt', 'Date', 'Amount', 'Mode', ''].map((x) => h('th', {}, x)))),
+          h('tbody', {}, pays.map((p) => h('tr', {}, h('td', {}, p.receipt_no), h('td', {}, fmtDay(p.paid_on)), h('td', {}, money(p.amount)), h('td', {}, p.mode + (p.online_via ? ' (' + p.online_via + ')' : '')),
+            h('td', {}, h('button', { class: 'btn line', onclick: () => openReceipt(receiptInfo(s, pays, p, total), false) }, 'Download'))))))) : h('p', { style: 'margin:0;color:var(--muted)' }, 'No payment yet.')));
+      detail.append(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, 'Pending fee: ', h('b', { style: 'color:' + (pend > 0 ? 'var(--bad)' : 'var(--ok)') }, rs(pend)))));
+      box.children[0].append(detail);
+    }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    return h('div', {}, h('h2', {}, 'My fees'), box);
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -314,10 +577,10 @@
     const p = state.profile; if (!p) return loginScreen();
     if (p.must_change_password) return shell(changePasswordScreen(true), null);
     const canAtt = p.role === 'director' || (p.role === 'teacher' && state.teacher && (state.teacher.perms || []).includes('attendance') && (state.teacher.perms || []).includes('view_students'));
-    const nav = p.role === 'director' ? [['home', 'Home'], ['admission', 'Admission'], ['students', 'Students'], ['attendance', 'Attendance'], ['profile', 'Profile']]
+    const nav = p.role === 'director' ? [['home', 'Home'], ['admission', 'Admission'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['profile', 'Profile']]
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, ['profile', 'Profile']].filter(Boolean)
-      : [['home', 'Home'], ['attendance', 'Attendance'], ['profile', 'Profile']];
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, profile: profileScreen };
+      : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['profile', 'Profile']];
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, profile: profileScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
