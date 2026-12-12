@@ -1083,11 +1083,11 @@ body.viewing{overflow:hidden}
       const btns = h('div', { class: 'row', style: 'margin-top:8px' }), extra = h('div', {});
       const card = h('div', { class: 'card' }, h('b', {}, m.title), h('div', { style: 'color:var(--muted);font-size:13px;margin-top:2px' }, [m.category, m.chapter].filter(Boolean).join('  |  ') + (isDir ? '  |  ' + (m.download_mode === 'all' ? 'All can download' : m.download_mode === 'selected' ? 'Selected can download' : 'View only') : '')), btns, extra);
       const mk = (canDl) => {
-        btns.replaceChildren(
+        btns.replaceChildren(...[
           m.file_path ? h('button', { class: 'btn', onclick: () => openViewer(m.title, m.file_path, canDl) }, 'Open') : (m.link ? h('a', { class: 'btn', href: m.link, target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Open link') : null),
           m.file_path && canDl ? h('button', { class: 'btn line', onclick: async (e) => { e.target.disabled = true; try { await downloadFile(m.file_path, m.title); } catch (x) { extra.replaceChildren(h('div', { class: 'msg err' }, errText(x))); } e.target.disabled = false; } }, 'Download') : null,
           isDir ? h('button', { class: 'btn line', onclick: () => accessPanel(m, extra) }, 'Access') : null,
-          isDir ? h('button', { class: 'btn line', onclick: () => askDelete(m, extra) }, 'Delete') : null);
+          isDir ? h('button', { class: 'btn line', onclick: () => askDelete(m, extra) }, 'Delete') : null].filter(Boolean));
       };
       mk(dl);
       if (needCheck) SB.rpc('can_download_material', { p_material: m.id }).then((ok) => mk(ok === true), () => {});
