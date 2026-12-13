@@ -2046,7 +2046,7 @@ body.viewing{overflow:hidden}
 
     function productsTab() {
       const box = h('div', {}), msg = h('div', {});
-      const name = h('input', { id: 'pr_name', placeholder: 'For example Std 10 Science PYQ Book' }), kind = h('select', { id: 'pr_kind' }, ['Book', 'Test Series', 'Course'].map((k) => h('option', { value: k }, k)));
+      const name = h('input', { id: 'pr_name', placeholder: 'For example Std 10 Science PYQ Book' }), kind = h('select', { id: 'pr_kind' }, ['Book'].map((k) => h('option', { value: k }, k)));
       const cls = h('select', { id: 'pr_std' }, h('option', { value: '' }, 'All classes'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
       const mrp = h('input', { id: 'pr_mrp', inputmode: 'decimal', placeholder: 'MRP' }), price = h('input', { id: 'pr_price', inputmode: 'decimal', placeholder: 'Selling price' });
       const imgIn = (id) => h('input', { id, type: 'file', accept: 'image/jpeg,image/png,image/webp' });
@@ -2189,8 +2189,8 @@ body.viewing{overflow:hidden}
         h('button', { class: 'btn gold', style: 'width:100%', onclick: order }, KIND_ORDER[p.kind] || 'Order'), h('p', { style: 'color:var(--muted);font-size:13px;margin:6px 0' }, 'Your order message opens in WhatsApp. Send it to place the order.'));
       window.scrollTo(0, 0);
     }
-    SB.select('products?select=*&active=eq.true&order=kind.asc,name.asc').then((r) => { rows = r || []; list(); }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
-    return h('div', {}, h('h2', {}, 'Books and Test Series'), box);
+    SB.select('products?select=*&active=eq.true&kind=eq.Book&order=name.asc').then((r) => { rows = r || []; list(); }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    return h('div', {}, h('h2', {}, 'Books'), box);
   }
 
   // ---- Paper Checking (Director) and Paper Score (student) ----
@@ -2202,7 +2202,7 @@ body.viewing{overflow:hidden}
       try {
         list = (await SB.select('paper_checks?select=*&order=paper_date.desc,created_at.desc')) || [];
         const msg = h('div', {});
-        const std = h('select', { id: 'pc_std' }, STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+        const std = h('select', { id: 'pc_std' }, staffStds(STDS).map((s) => h('option', { value: s }, stdLabel(s))));
         const title = h('input', { id: 'pc_title', placeholder: 'e.g. Science 1 Test Paper' });
         const date = h('input', { id: 'pc_date', type: 'date', value: new Date().toISOString().slice(0, 10) });
         const outOf = h('input', { id: 'pc_out', inputmode: 'decimal', placeholder: 'e.g. 40' });
@@ -2294,7 +2294,7 @@ body.viewing{overflow:hidden}
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
     const hasMat = state.teacher && (state.teacher.perms || []).includes('material');
     state.more = p.role === 'director' ? [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
+      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['pcheck', 'Paper Checking']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
       : [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
