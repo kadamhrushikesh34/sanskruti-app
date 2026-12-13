@@ -1174,7 +1174,7 @@ body.viewing{overflow:hidden}
     function fileCard(m, holder) {
       const dl = isStaff || m.download_mode === 'all', needCheck = !isStaff && m.download_mode === 'selected';
       const btns = h('div', { class: 'row', style: 'margin-top:8px' }), extra = h('div', {});
-      const card = h('div', { class: 'card' }, h('b', {}, m.title), h('div', { style: 'color:var(--muted);font-size:13px;margin-top:2px' }, [m.category, m.chapter].filter(Boolean).join('  |  ') + (isDir ? '  |  ' + (m.download_mode === 'all' ? 'All can download' : m.download_mode === 'selected' ? 'Selected can download' : 'View only') : '')), btns, extra);
+      const card = h('div', { class: 'card' }, h('b', {}, m.title), h('div', { style: 'color:var(--muted);font-size:13px;margin-top:2px' }, [(cfg.labels && cfg.labels[m.category]) || m.category, m.chapter].filter(Boolean).join('  |  ') + (isDir ? '  |  ' + (m.download_mode === 'all' ? 'All can download' : m.download_mode === 'selected' ? 'Selected can download' : 'View only') : '')), btns, extra);
       const mk = (canDl) => {
         btns.replaceChildren(...[
           m.file_path ? h('button', { class: 'btn', onclick: () => openViewer(m.title, m.file_path, canDl) }, 'Open') : (m.link ? h('a', { class: 'btn', href: m.link, target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Open link') : null),
@@ -1222,7 +1222,7 @@ body.viewing{overflow:hidden}
       const std = h('select', { id: 'mu_std' }, h('option', { value: '' }, 'Select class'), staffStds(STDS).map((s) => h('option', { value: s }, stdLabel(s))));
       const subj = h('select', { id: 'mu_subj' });
       const fillSubj = () => { const keep = subj.value; subj.replaceChildren(h('option', { value: '' }, 'Select subject'), ...subjectsFor(std.value || nav.std).map((s) => h('option', { value: s }, s))); if (subjectsFor(std.value || nav.std).includes(keep)) subj.value = keep; };
-      const cat = h('select', { id: 'mu_cat' }, cfg.cats.map((c) => h('option', { value: c }, c)));
+      const cat = h('select', { id: 'mu_cat' }, cfg.cats.map((c) => h('option', { value: c }, (cfg.labels && cfg.labels[c]) || c)));
       const chapter = h('input', { id: 'mu_chapter', placeholder: 'Optional, e.g. Chapter 3 Real numbers' });
       const title = h('input', { id: 'mu_title', placeholder: 'Used when you add one file. Many files use their file names.' });
       const mode2 = h('select', { id: 'mu_mode' }, MODES.map(([v, l]) => h('option', { value: v }, l)));
@@ -2193,6 +2193,20 @@ body.viewing{overflow:hidden}
     return h('div', {}, h('h2', {}, 'Books'), box);
   }
 
+  // PYQ Question Papers: two folders. Chapterwise PYQ is stored as category 'PYQ Paper', Board Question Paper as 'PYQ'.
+  function pyqScreen() {
+    const box = h('div', {}); const kinds = [['PYQ Paper', 'Chapterwise PYQ', '📕'], ['PYQ', 'Board Question Paper', '📜']];
+    function top() {
+      box.replaceChildren(h('h2', {}, 'PYQ Question Papers'), ...kinds.map(([cat, label, ic]) => h('button', { class: 'pick folder', onclick: () => open(cat, label) }, h('b', {}, ic + '  ' + label))));
+    }
+    function open(cat, label) {
+      box.replaceChildren(h('button', { class: 'btn line', style: 'margin-bottom:8px', onclick: top }, 'Back to PYQ folders'), materialScreen({ title: label, cats: [cat], labels: { [cat]: label } }));
+      window.scrollTo(0, 0);
+    }
+    top();
+    return box;
+  }
+
   // ---- Paper Checking (Director) and Paper Score (student) ----
   function paperCheckScreen() {
     const box = h('div', {}); let list = [];
@@ -2298,7 +2312,7 @@ body.viewing{overflow:hidden}
       : [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: () => materialScreen({ title: 'PYQ Question Papers', cats: ['PYQ Paper', 'PYQ'] }), pcheck: paperCheckScreen, pscore: paperScoreScreen };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, pscore: paperScoreScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
