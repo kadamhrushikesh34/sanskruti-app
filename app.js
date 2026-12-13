@@ -127,9 +127,32 @@ body.viewing{overflow:hidden}
   const state = { profile: null, teacher: null, tab: 'home', loginTab: 'student' };
 
   // ---- shell ----
+  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
+  const MENU_BG = ['#0f5e56,#0c4a44', '#14598c,#0e436d', '#8a1b1b,#6a1212', '#d4851f,#b86a10', '#5a2a96,#431f73', '#2e3a85,#232c68', '#9a4410,#7a3309', '#16774b,#115c3a'];
+  function menuGo(id) { state.tab = id; render(); window.scrollTo(0, 0); }
+  function openDrawer() {
+    const close = () => { ov.remove(); };
+    const items = [['home', 'Home']].concat(state.more || []);
+    const ov = h('div', { class: 'drawer-ov', onclick: (e) => { if (e.target === ov) close(); } },
+      h('aside', { class: 'drawer' },
+        h('div', { class: 'drawer-head' }, h('img', { src: 'logo.png', alt: '' }), h('div', {}, h('b', {}, 'SANSKRUTI CLASSES'), h('small', {}, state.profile ? state.profile.full_name : '')), h('button', { class: 'drawer-x', 'aria-label': 'Close menu', onclick: close }, '✕')),
+        items.map(([id, l]) => h('button', { class: 'drawer-item' + (state.tab === id ? ' on' : ''), onclick: () => { close(); menuGo(id); } }, h('span', {}, id === 'home' ? '🏠' : (MENU_ICON[id] || '📄')), l)),
+        h('button', { class: 'drawer-item', onclick: () => { close(); SB.signOut(); state.profile = null; state.tab = 'home'; loginScreen(); } }, h('span', {}, '🚪'), 'Log out')));
+    document.body.appendChild(ov);
+  }
+  (function () {
+    const st = document.createElement('style');
+    st.textContent = '.menu-btn{background:none;border:0;color:#fff;font-size:26px;line-height:1;padding:4px 8px 4px 0;cursor:pointer}'
+      + '.drawer-ov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:50}.drawer{position:absolute;left:0;top:0;bottom:0;width:80%;max-width:320px;background:#fff;overflow-y:auto;box-shadow:2px 0 14px rgba(0,0,0,.3)}'
+      + '.drawer-head{display:flex;align-items:center;gap:10px;background:var(--navy);color:#fff;padding:14px}.drawer-head img{width:40px;height:40px;border-radius:50%;background:#fff;object-fit:cover}.drawer-head div{flex:1;min-width:0}.drawer-head small{display:block;color:#d8c08a;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+      + '.drawer-x{background:none;border:0;color:#fff;font-size:20px;cursor:pointer}'
+      + '.drawer-item{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:15px 18px;font:inherit;font-size:16px;color:var(--ink);cursor:pointer}.drawer-item.on{background:var(--soft);font-weight:700;color:var(--navy)}.drawer-item span{width:26px;text-align:center;font-size:20px}'
+      + '.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 18px}.tile{position:relative;min-height:112px;border:0;border-radius:18px;color:#fff;text-align:left;padding:14px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;overflow:hidden}.tile i{position:absolute;right:12px;bottom:8px;font-style:normal;font-size:38px}.tile span{display:block;max-width:62%}';
+    document.head.appendChild(st);
+  })();
   function shell(content, navItems) {
     root.replaceChildren(...[
-      h('header', { class: 'top' }, h('img', { src: 'logo.png', alt: '' }), h('div', {}, h('b', {}, 'SANSKRUTI CLASSES'), h('small', {}, 'Somthane  |  Moto to Give Best Education'))),
+      h('header', { class: 'top' }, navItems ? h('button', { class: 'menu-btn', 'aria-label': 'Menu', onclick: openDrawer }, '☰') : null, h('img', { src: 'logo.png', alt: '' }), h('div', {}, h('b', {}, 'SANSKRUTI CLASSES'), h('small', {}, 'Somthane  |  Moto to Give Best Education'))),
       navItems ? h('nav', { class: 'bar' }, navItems.map(([id, label, on]) => h('button', { class: (on === undefined ? state.tab === id : on) ? 'on' : '', onclick: () => { state.tab = id; render(); } }, label))) : null,
       h('main', {}, content)
     ].filter(Boolean));
@@ -2175,7 +2198,9 @@ body.viewing{overflow:hidden}
     const p = state.profile, name = p.full_name;
     return h('div', {}, h('div', { class: 'card' }, h('h2', { style: 'margin:0 0 4px' }, 'Welcome, ' + name), h('p', { style: 'margin:0;color:var(--muted)' }, p.role === 'director' ? 'Director' : p.role === 'teacher' ? 'Teacher' : 'Student')),
       h('div', { class: 'card' }, h('h3', {}, 'Batch timings'), h('p', { style: 'margin:0' }, 'Std 5 to 10: Evening 4:00 PM to 7:00 PM'), h('p', { style: 'margin:4px 0 0' }, 'MS-CIT: Morning 7:00 AM to 7:00 PM')),
-      homeNotices());
+      homeNotices(),
+      h('h2', { style: 'margin:18px 0 4px' }, 'What are you looking for?'),
+      h('div', { class: 'tiles' }, (state.more || []).map(([id, l], i) => h('button', { class: 'tile', style: 'background:linear-gradient(145deg,' + MENU_BG[i % MENU_BG.length] + ')', onclick: () => menuGo(id) }, h('span', {}, l), h('i', {}, MENU_ICON[id] || '📄')))));
   }
   function profileScreen() {
     const p = state.profile;
