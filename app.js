@@ -127,7 +127,7 @@ body.viewing{overflow:hidden}
   const state = { profile: null, teacher: null, tab: 'home', loginTab: 'student' };
 
   // ---- shell ----
-  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
+  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', pscore: '💯', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
   const MENU_BG = ['#0f5e56,#0c4a44', '#14598c,#0e436d', '#8a1b1b,#6a1212', '#d4851f,#b86a10', '#5a2a96,#431f73', '#2e3a85,#232c68', '#9a4410,#7a3309', '#16774b,#115c3a'];
   function menuGo(id) { state.tab = id; render(); window.scrollTo(0, 0); }
   function openDrawer() {
@@ -2193,6 +2193,79 @@ body.viewing{overflow:hidden}
     return h('div', {}, h('h2', {}, 'Books and Test Series'), box);
   }
 
+  // ---- Paper Checking (Director) and Paper Score (student) ----
+  function paperCheckScreen() {
+    const box = h('div', {}); let list = [];
+    const bad = (e) => h('div', { class: 'msg err' }, errText(e));
+    async function showList() {
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        list = (await SB.select('paper_checks?select=*&order=paper_date.desc,created_at.desc')) || [];
+        const msg = h('div', {});
+        const std = h('select', { id: 'pc_std' }, STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+        const title = h('input', { id: 'pc_title', placeholder: 'e.g. Science 1 Test Paper' });
+        const date = h('input', { id: 'pc_date', type: 'date', value: new Date().toISOString().slice(0, 10) });
+        const outOf = h('input', { id: 'pc_out', inputmode: 'decimal', placeholder: 'e.g. 40' });
+        const add = h('button', { class: 'btn gold', onclick: async () => {
+          msg.replaceChildren();
+          const oo = Number(outOf.value);
+          if (title.value.trim().length < 2) return msg.append(h('div', { class: 'msg err' }, 'Please enter the paper name.'));
+          if (!(oo > 0)) return msg.append(h('div', { class: 'msg err' }, 'Please enter the total marks (out of).'));
+          add.disabled = true;
+          try { const r = await SB.insert('paper_checks', [{ standard: std.value, title: title.value.trim(), paper_date: date.value, out_of: oo, created_by: SB.userId }]); showMarks(r[0]); } catch (e) { msg.append(bad(e)); add.disabled = false; }
+        } }, 'Create and enter marks');
+        box.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'New paper'), field('Class', std), field('Paper name', title), field('Date', date), field('Out of (total marks)', outOf), msg, add),
+          h('h3', { style: 'margin:14px 0 6px' }, 'Checked papers'),
+          ...(list.length ? list.map((c) => h('button', { class: 'pick', onclick: () => showMarks(c) }, h('b', {}, c.title), h('br'), h('span', { style: 'color:var(--muted)' }, stdLabel(c.standard) + '  |  ' + fmtDay(c.paper_date) + '  |  out of ' + Number(c.out_of)))) : [h('div', { class: 'msg info' }, 'No paper yet. Create the first one above.')]));
+      } catch (e) { box.replaceChildren(bad(e)); }
+    }
+    async function showMarks(c) {
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const [studs, saved] = await Promise.all([SB.select('students?select=id,roll_no,full_name&status=eq.active&standard=eq.' + c.standard + '&order=roll_no.asc'), SB.select('paper_scores?select=*&check_id=eq.' + c.id)]);
+        const by = {}; (saved || []).forEach((r) => { by[r.student_id] = r; });
+        const msg = h('div', {});
+        const rowsUi = (studs || []).map((s) => {
+          const r = by[s.id] || {};
+          const m = h('input', { inputmode: 'decimal', value: r.marks == null ? '' : String(Number(r.marks)), placeholder: '-', style: 'width:80px' });
+          const a = h('input', { type: 'checkbox', checked: !!r.absent }); if (r.absent) a.checked = true;
+          return { s, m, a, row: h('tr', {}, h('td', {}, s.roll_no), h('td', {}, s.full_name), h('td', {}, m), h('td', {}, h('label', { class: 'check', style: 'display:flex;align-items:center;gap:4px' }, a, 'Absent'))) };
+        });
+        const save = h('button', { class: 'btn gold', onclick: async () => {
+          msg.replaceChildren();
+          const out = [];
+          for (const x of rowsUi) {
+            const v = x.m.value.trim();
+            if (v !== '' && (isNaN(Number(v)) || Number(v) < 0 || Number(v) > Number(c.out_of))) return msg.append(h('div', { class: 'msg err' }, 'Marks of ' + x.s.full_name + ' must be between 0 and ' + Number(c.out_of) + '.'));
+            if (v !== '' || x.a.checked) out.push({ check_id: c.id, student_id: x.s.id, marks: x.a.checked || v === '' ? null : Number(v), absent: x.a.checked });
+          }
+          if (!out.length) return msg.append(h('div', { class: 'msg err' }, 'Please enter at least one mark.'));
+          save.disabled = true;
+          try { await SB.upsert('paper_scores', out, 'check_id,student_id'); msg.append(h('div', { class: 'msg ok' }, 'Saved. Students can now see their score in Paper Score.')); } catch (e) { msg.append(bad(e)); }
+          save.disabled = false;
+        } }, 'Save marks');
+        const del = h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this paper and all its marks?')) return; try { await SB.remove('paper_checks?id=eq.' + c.id); showList(); } catch (e) { msg.append(bad(e)); } } }, 'Delete paper');
+        box.replaceChildren(h('button', { class: 'btn line', onclick: showList }, 'Back'), h('h2', { style: 'margin:10px 0 2px' }, c.title), h('div', { style: 'color:var(--muted);margin-bottom:8px' }, stdLabel(c.standard) + '  |  ' + fmtDay(c.paper_date) + '  |  out of ' + Number(c.out_of)),
+          studs && studs.length ? h('div', { style: 'overflow-x:auto' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Roll', 'Name', 'Marks', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rowsUi.map((x) => x.row)))) : h('div', { class: 'msg info' }, 'No active student in this class.'),
+          msg, h('div', { class: 'row', style: 'margin-top:10px' }, save, del));
+        window.scrollTo(0, 0);
+      } catch (e) { box.replaceChildren(bad(e)); }
+    }
+    showList();
+    return h('div', {}, h('h2', {}, 'Paper Checking'), box);
+  }
+  function paperScoreScreen() {
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    SB.select('paper_scores?select=marks,absent,remark,paper_checks(title,paper_date,out_of)').then((r) => {
+      const rows = (r || []).filter((x) => x.paper_checks).sort((a, b) => (b.paper_checks.paper_date || '').localeCompare(a.paper_checks.paper_date || ''));
+      box.replaceChildren(...(rows.length ? rows.map((x) => { const c = x.paper_checks, pc = x.marks != null && Number(c.out_of) ? Math.round(1000 * Number(x.marks) / Number(c.out_of)) / 10 : null;
+        return h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, c.title), h('span', { style: 'color:var(--muted)' }, fmtDay(c.paper_date))),
+          x.absent ? h('div', { style: 'margin-top:6px;color:var(--bad);font-weight:600' }, 'Absent') : h('div', { style: 'margin-top:6px;font-size:22px;font-weight:700;color:var(--navy)' }, Number(x.marks) + ' / ' + Number(c.out_of), pc != null ? h('span', { style: 'font-size:14px;color:var(--muted);font-weight:400' }, '   ' + pc + '%') : null)); })
+        : [h('div', { class: 'msg info' }, 'No paper score yet. Your checked papers will appear here.')]));
+    }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    return h('div', {}, h('h2', {}, 'Paper Score'), box);
+  }
+
   // ---- home and profile ----
   function homeScreen() {
     const p = state.profile, name = p.full_name;
@@ -2219,12 +2292,13 @@ body.viewing{overflow:hidden}
     const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], ['results', 'Results']];
-    state.more = p.role === 'director' ? [['admission', 'Admission'], ['results', 'Results'], ['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['shop', 'Books and Test Series'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [].concat(state.teacher && (state.teacher.perms || []).includes('material') ? [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Books and Test Series']], [['profile', 'Profile']])
-      : [['material', 'Study material'], ['pyq', 'PYQ question papers'], ['tests', 'Test Series'], ['mission', 'Mission Board'], ['shop', 'Books and Test Series'], ['profile', 'Profile']];
+    const hasMat = state.teacher && (state.teacher.perms || []).includes('material');
+    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
+      : [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']];
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Study material', cats: ['Notes', 'Free Materials', 'Books', 'PYQ', 'Test Series'] }), pyq: () => materialScreen({ title: 'PYQ question papers', cats: ['PYQ Paper'] }) };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: () => materialScreen({ title: 'PYQ Question Papers', cats: ['PYQ Paper', 'PYQ'] }), pcheck: paperCheckScreen, pscore: paperScoreScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
