@@ -1692,6 +1692,7 @@ body.viewing{overflow:hidden}
           p.file_path ? h('button', { class: 'btn line', onclick: () => openViewer(mbName(p), p.file_path, true) }, 'Open') : null,
           h('button', { class: 'btn line', onclick: () => timesPanel(p, extra) }, 'Change time'),
           h('button', { class: 'btn line', onclick: () => accessPanel(p, extra) }, 'Access'),
+          h('button', { class: 'btn line', onclick: () => extra.replaceChildren(h('div', { style: 'margin-top:10px' }, staffSheets('mission', p, mbName(p)), h('button', { class: 'btn line', style: 'margin-top:8px', onclick: () => extra.replaceChildren() }, 'Close'))) }, 'Answer key and checking'),
           h('button', { class: 'btn line', onclick: () => askDelete(p, extra) }, 'Delete')), extra);
     }
     function timesPanel(p, extra) {
@@ -1815,7 +1816,8 @@ body.viewing{overflow:hidden}
         const card = (p, isLive) => h('div', { class: 'card' }, h('b', {}, mbName(p)), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 4px' }, mbDetail(p)),
           h('div', { style: 'font-size:13px;margin-bottom:8px' }, isLive ? 'Open until ' + fmtDT(p.hide_at) : 'Closed on ' + fmtDT(p.hide_at)),
           h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: () => openViewer(mbName(p), p.file_path, can[p.id]) }, 'Open paper'),
-            can[p.id] ? h('button', { class: 'btn line', onclick: (e) => { e.target.disabled = true; downloadFile(p.file_path, mbName(p)).catch((x) => alert(errText(x))).then(() => { e.target.disabled = false; }); } }, 'Download') : null));
+            can[p.id] ? h('button', { class: 'btn line', onclick: (e) => { e.target.disabled = true; downloadFile(p.file_path, mbName(p)).catch((x) => alert(errText(x))).then(() => { e.target.disabled = false; }); } }, 'Download') : null),
+          p.key_path ? studentSheetBox('mission', p, mbName(p)) : null);
         box.replaceChildren(live.length ? h('h3', {}, 'Open now') : h('div', { class: 'msg info' }, 'No paper is open right now. The next paper appears at the time your teacher has set.'),
           ...live.map((p) => card(p, true)), past.length ? h('h3', {}, 'Earlier papers') : null, ...past.map((p) => card(p, false)));
         // when an open paper reaches its hide time, refresh the list so it disappears by itself
@@ -2207,6 +2209,162 @@ body.viewing{overflow:hidden}
     return box;
   }
 
+  // ---- Papers written by students and checked by the answer key (Paper Checking and Mission Board) ----
+  const SHEET_SRC = { check: { table: 'paper_checks', qp: 'qp_path' }, mission: { table: 'mission_papers', qp: 'file_path' } };
+  async function putPdf(file, folder) {
+    if (!file) throw new Error('Please choose a PDF file.');
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error('Please choose a PDF file.');
+    if (file.size > 20 * 1024 * 1024) throw new Error('The PDF must be smaller than 20 MB.');
+    const path = folder + '/' + newId() + '.pdf';
+    await SB.upload('materials', path, new File([file], 'paper.pdf', { type: 'application/pdf' }));
+    return path;
+  }
+  function pdfButton(label, onFile, cls) {
+    const inp = h('input', { type: 'file', accept: 'application/pdf,.pdf', style: 'display:none' });
+    inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; inp.value = ''; if (f) onFile(f); });
+    return h('button', { type: 'button', class: 'btn ' + (cls || 'line'), onclick: () => inp.click() }, label, inp);
+  }
+  const sheetPill = (s) => h('span', { class: 'pill' + (s.status === 'error' ? ' bad' : '') }, { uploaded: 'Not checked yet', checking: 'Checking...', done: 'Checked', error: 'Could not check' }[s.status] || s.status);
+  const pct = (a, b) => (Number(b) > 0 ? Math.round(1000 * Number(a) / Number(b)) / 10 : null);
+  let myStudentId = null;
+  async function getMyStudentId() { if (!myStudentId) { const r = await SB.select('students?select=id'); myStudentId = r && r[0] && r[0].id; } if (!myStudentId) throw new Error('Student not found.'); return myStudentId; }
+  // ask the server to check, then wait until it is finished (the check runs on the server and takes a minute or two)
+  async function runSheetCheck(id, onTick) {
+    await SB.action({ action: 'check_sheet', sheet_id: id });
+    for (let i = 0; i < 100; i++) {
+      await new Promise((r) => setTimeout(r, i < 3 ? 3000 : 5000));
+      const r = await SB.select('answer_sheets?select=*&id=eq.' + id); const s = r && r[0];
+      if (!s) throw new Error('The paper was removed.');
+      if (onTick) onTick(s);
+      if (s.status === 'done' || s.status === 'error') return s;
+    }
+    throw new Error('Checking is taking long. Please open this page again after a few minutes.');
+  }
+
+  // The checked paper: the student's own pages with red pen marks, then the question-wise details
+  function openSheetResult(sheet, heading) {
+    const body = h('div', { class: 'viewer-body' }, h('div', { class: 'viewer-msg' }, 'Opening...'));
+    const close = () => { ov.remove(); document.body.classList.remove('viewing'); };
+    const ov = h('div', { class: 'viewer' }, h('div', { class: 'viewer-top' }, h('b', {}, heading || sheet.title || 'Checked paper'), h('span', { style: 'flex:1' }), h('button', { class: 'btn line', id: 'viewer_close', onclick: close }, 'Close')), body);
+    document.body.append(ov); document.body.classList.add('viewing');
+    const res = sheet.result || {}, qs = res.questions || [];
+    const red = '#d11a1a';
+    const mark = (ctx, st, W, H, ok) => {
+      const x = st.x * W, y = st.y * H, w = Math.min(st.w, 1 - st.x) * W, hh = Math.min(st.h, 1 - st.y) * H;
+      ctx.strokeStyle = red; ctx.fillStyle = red; ctx.lineWidth = Math.max(2, W / 300); ctx.lineCap = 'round';
+      if (!ok) { ctx.strokeRect(x, y, Math.max(w, 12), Math.max(hh, 10)); }
+      ctx.font = 'bold ' + Math.round(Math.max(22, W / 16)) + 'px sans-serif'; ctx.textBaseline = 'middle';
+      ctx.fillText(ok ? '✓' : '✗', Math.max(2, x - W / 11), y + Math.max(hh, 10) / 2);
+    };
+    const details = qs.map((q) => h('div', { class: 'card', style: 'background:#fff;color:var(--ink);user-select:text' },
+      h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, 'Question ' + q.no), h('b', { style: 'color:' + (q.awarded >= q.max ? 'var(--ok)' : 'var(--bad)') }, q.awarded + ' / ' + q.max)),
+      q.student_answer ? h('div', { style: 'margin-top:6px' }, h('b', {}, 'You wrote: '), q.student_answer) : null,
+      h('div', { style: 'margin-top:4px;color:var(--ok)' }, h('b', {}, 'Correct answer: '), q.correct_answer || '-'),
+      q.feedback ? h('div', { style: 'margin-top:4px;color:var(--muted)' }, q.feedback) : null,
+      (q.steps || []).length ? h('div', { style: 'margin-top:6px' }, q.steps.map((st) => h('div', { style: 'color:' + (st.ok ? 'var(--ok)' : '#d11a1a') + ';margin-top:2px' }, (st.ok ? '✓ ' : '✗ ') + st.text + (st.max ? '  (' + st.marks + '/' + st.max + ')' : '') + (st.note ? ' - ' + st.note : ''))) ) : null));
+    (async () => {
+      try {
+        const head = h('div', { class: 'card', style: 'background:#fff;color:var(--ink);user-select:text' }, h('div', { style: 'font-size:26px;font-weight:700;color:var(--navy)' }, Number(sheet.marks) + ' / ' + Number(sheet.out_of), pct(sheet.marks, sheet.out_of) != null ? h('span', { style: 'font-size:15px;color:var(--muted);font-weight:400' }, '   ' + pct(sheet.marks, sheet.out_of) + '%') : null),
+          res.overall ? h('div', { style: 'margin-top:4px' }, res.overall) : null, h('div', { style: 'margin-top:6px;color:var(--muted);font-size:13px' }, 'Checked by the answer key using AI. If you think a mark is wrong, show the paper to your teacher.'));
+        const blob = await SB.fileBlob('materials', sheet.file_path), lib = await loadPdfLib();
+        const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+        const width = Math.max(240, Math.min(body.clientWidth - 16, 900)), dpr = Math.min(window.devicePixelRatio || 1, 2);
+        body.replaceChildren(head);
+        for (let i = 1; i <= doc.numPages; i++) {
+          const page = await doc.getPage(i), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: width / vp0.width });
+          const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr); cv.style.width = Math.floor(vp.width) + 'px'; cv.style.height = Math.floor(vp.height) + 'px';
+          const wrap = h('div', { class: 'pg', style: 'width:' + Math.floor(vp.width) + 'px;height:' + Math.floor(vp.height) + 'px' }, cv); body.append(wrap);
+          const ctx = cv.getContext('2d');
+          await page.render({ canvasContext: ctx, canvas: cv, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
+          ctx.save(); if (dpr !== 1) ctx.scale(dpr, dpr);
+          qs.forEach((q) => { const ss = q.steps || []; ss.forEach((st) => { if (st.page === i) mark(ctx, st, vp.width, vp.height, st.ok); });
+            const f = ss.find((st) => st.page === i); if (f) { ctx.fillStyle = red; ctx.font = 'bold ' + Math.round(Math.max(16, vp.width / 24)) + 'px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; ctx.fillText(q.awarded + '/' + q.max, vp.width - 8, f.y * vp.height + 8); ctx.textAlign = 'left'; } });
+          ctx.restore();
+        }
+        body.append(h('h3', { style: 'color:#fff;margin:14px 4px 6px' }, 'Question-wise marks'), ...details);
+      } catch (e) { body.replaceChildren(h('div', { class: 'viewer-msg' }, 'Could not open the checked paper. ' + errText(e)), ...details); }
+    })();
+  }
+
+  // What a student sees under a paper: upload his written paper, wait for the check, open the checked paper
+  function studentSheetBox(source, p, title) {
+    const box = h('div', { style: 'margin-top:8px' });
+    const say = (t, cls) => h('div', { class: 'msg ' + (cls || 'info') }, t);
+    async function draw() {
+      box.replaceChildren(say('Loading...'));
+      try {
+        const mine = (await SB.select('answer_sheets?select=*&source=eq.' + source + '&source_id=eq.' + p.id)) || [], s = mine[0];
+        const check = async (id) => {
+          box.replaceChildren(say('Your paper is being checked. This takes one or two minutes. You can wait here.'));
+          try { await runSheetCheck(id); } catch (e) { box.replaceChildren(say(errText(e), 'err')); return; }
+          draw();
+        };
+        if (s && s.status === 'done') return box.replaceChildren(h('div', { class: 'row' }, h('b', {}, 'Your score: ' + Number(s.marks) + ' / ' + Number(s.out_of)), h('button', { class: 'btn gold', onclick: () => openSheetResult(s, title) }, 'See checked paper')));
+        if (s && s.status === 'checking') return check(s.id);
+        if (s) return box.replaceChildren(s.status === 'error' ? say(s.error || 'Could not check this paper.', 'err') : say('Your paper is uploaded.'),
+          h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: () => check(s.id) }, s.status === 'error' ? 'Check again' : 'Check my paper'),
+            h('button', { class: 'btn line', onclick: async () => { if (!confirm('Remove this uploaded paper so that you can upload again?')) return; try { await SB.remove('answer_sheets?id=eq.' + s.id); SB.removeFiles('materials', [s.file_path]).catch(() => {}); draw(); } catch (e) { box.replaceChildren(say(errText(e), 'err')); } } }, 'Upload again')));
+        if (p.accepting === false) return box.replaceChildren(say('Submissions are closed for this paper.'));
+        if (!p.key_path) return box.replaceChildren(say('Checking is not ready for this paper yet.'));
+        box.replaceChildren(h('div', { style: 'color:var(--muted);font-size:13px;margin-bottom:6px' }, 'Write the paper on sheets, scan all pages into ONE PDF (any scanner app) and upload it.'),
+          pdfButton('Upload my written paper (PDF)', async (f) => {
+            box.replaceChildren(say('Uploading...'));
+            try {
+              const sid = await getMyStudentId(), path = await putPdf(f, 'answers/' + sid);
+              const r = await SB.insert('answer_sheets', [{ source, source_id: p.id, student_id: sid, title, file_path: path }]);
+              check(r[0].id);
+            } catch (e) { box.replaceChildren(say(errText(e), 'err')); setTimeout(draw, 4000); }
+          }, 'gold'));
+      } catch (e) { box.replaceChildren(say(errText(e), 'err')); }
+    }
+    draw();
+    return box;
+  }
+
+  // What the Director or a teacher sees: question paper, answer key, who submitted, check, delete
+  function staffSheets(source, p, title) {
+    const T = SHEET_SRC[source], box = h('div', {}), list = h('div', {}), msg = h('div', {}); let timer = null;
+    const bad = (e) => msg.replaceChildren(h('div', { class: 'msg err' }, errText(e)));
+    async function setFile(field, f) {
+      msg.replaceChildren(h('div', { class: 'msg info' }, 'Uploading...'));
+      try { const path = await putPdf(f, 'papers/' + p.id); const old = p[field]; await SB.update(T.table + '?id=eq.' + p.id, { [field]: path }); p[field] = path; if (old) SB.removeFiles('materials', [old]).catch(() => {}); msg.replaceChildren(); drawTop(); } catch (e) { bad(e); }
+    }
+    const top = h('div', {});
+    function drawTop() {
+      const line = (label, field, canUpload) => h('div', { class: 'row', style: 'margin:6px 0;align-items:center' }, h('b', { style: 'min-width:150px' }, label),
+        p[field] ? h('span', { class: 'pill' }, 'added') : h('span', { class: 'pill bad' }, 'not added'),
+        p[field] ? h('button', { class: 'btn line', onclick: () => openViewer(label, p[field], true) }, 'View') : null,
+        canUpload ? pdfButton(p[field] ? 'Replace PDF' : 'Upload PDF', (f) => setFile(field, f)) : null);
+      top.replaceChildren(
+        source === 'check' ? line('Question paper', 'qp_path', true) : null,
+        line('Answer key and marking scheme', 'key_path', true),
+        h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, 'Write the marks of every question and every step in the answer key. The checking follows it.'),
+        h('button', { class: 'btn ' + (p.accepting === false ? 'gold' : 'line'), onclick: async () => { try { const v = p.accepting === false; await SB.update(T.table + '?id=eq.' + p.id, { accepting: v }); p.accepting = v; drawTop(); } catch (e) { bad(e); } } },
+          p.accepting === false ? 'Students cannot submit now. Tap to allow' : 'Students can submit. Tap to stop submissions'));
+    }
+    async function loadList() {
+      clearTimeout(timer);
+      try {
+        const rows = (await SB.select('answer_sheets?select=*,students(roll_no,full_name)&source=eq.' + source + '&source_id=eq.' + p.id + '&order=created_at.asc')) || [];
+        const pend = rows.filter((s) => s.status === 'uploaded' || s.status === 'error');
+        const go = async (s) => { try { await SB.action({ action: 'check_sheet', sheet_id: s.id }); } catch (e) { bad(e); } loadList(); };
+        list.replaceChildren(h('h3', { style: 'margin:12px 0 6px' }, 'Papers submitted by students (' + rows.length + ')'),
+          pend.length ? h('button', { class: 'btn gold', style: 'margin-bottom:8px', onclick: async () => { for (const s of pend) await go(s); } }, 'Check all waiting papers (' + pend.length + ')') : null,
+          ...(rows.length ? rows.map((s) => h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, (s.students ? s.students.roll_no + '  ' + s.students.full_name : 'Student')), sheetPill(s)),
+            s.status === 'done' ? h('div', { style: 'margin:4px 0;font-weight:700' }, Number(s.marks) + ' / ' + Number(s.out_of)) : null, s.status === 'error' && s.error ? h('div', { style: 'color:var(--bad);font-size:13px;margin:4px 0' }, s.error) : null,
+            h('div', { class: 'row', style: 'margin-top:6px' },
+              s.status === 'done' ? h('button', { class: 'btn line', onclick: () => openSheetResult(s, (s.students ? s.students.full_name + ' - ' : '') + (title || '')) }, 'Checked paper') : null,
+              h('button', { class: 'btn line', onclick: () => openViewer('Written paper', s.file_path, true) }, 'Written paper'),
+              s.status !== 'checking' ? h('button', { class: 'btn ' + (s.status === 'done' ? 'line' : 'gold'), onclick: () => go(s) }, s.status === 'done' ? 'Check again' : 'Check now') : null,
+              h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this submitted paper?')) return; try { await SB.remove('answer_sheets?id=eq.' + s.id); SB.removeFiles('materials', [s.file_path]).catch(() => {}); loadList(); } catch (e) { bad(e); } } }, 'Delete')))) : [h('div', { class: 'msg info' }, 'No student has submitted yet.')]));
+        if (rows.some((s) => s.status === 'checking') && box.isConnected) timer = setTimeout(loadList, 6000);
+      } catch (e) { list.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    drawTop(); loadList();
+    box.append(top, msg, list);
+    return box;
+  }
+
   // ---- Paper Checking (Director) and Paper Score (student) ----
   function paperCheckScreen() {
     const box = h('div', {}); let list = [];
@@ -2260,6 +2418,8 @@ body.viewing{overflow:hidden}
         } }, 'Save marks');
         const del = h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this paper and all its marks?')) return; try { await SB.remove('paper_checks?id=eq.' + c.id); showList(); } catch (e) { msg.append(bad(e)); } } }, 'Delete paper');
         box.replaceChildren(h('button', { class: 'btn line', onclick: showList }, 'Back'), h('h2', { style: 'margin:10px 0 2px' }, c.title), h('div', { style: 'color:var(--muted);margin-bottom:8px' }, stdLabel(c.standard) + '  |  ' + fmtDay(c.paper_date) + '  |  out of ' + Number(c.out_of)),
+          h('div', { class: 'card' }, h('h3', {}, 'Check papers written by students'), staffSheets('check', c, c.title)),
+          h('h3', { style: 'margin:14px 0 6px' }, 'Or enter marks by hand'),
           studs && studs.length ? h('div', { style: 'overflow-x:auto' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Roll', 'Name', 'Marks', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rowsUi.map((x) => x.row)))) : h('div', { class: 'msg info' }, 'No active student in this class.'),
           msg, h('div', { class: 'row', style: 'margin-top:10px' }, save, del));
         window.scrollTo(0, 0);
@@ -2270,13 +2430,24 @@ body.viewing{overflow:hidden}
   }
   function paperScoreScreen() {
     const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
-    SB.select('paper_scores?select=marks,absent,remark,paper_checks(title,paper_date,out_of)').then((r) => {
-      const rows = (r || []).filter((x) => x.paper_checks).sort((a, b) => (b.paper_checks.paper_date || '').localeCompare(a.paper_checks.paper_date || ''));
-      box.replaceChildren(...(rows.length ? rows.map((x) => { const c = x.paper_checks, pc = x.marks != null && Number(c.out_of) ? Math.round(1000 * Number(x.marks) / Number(c.out_of)) / 10 : null;
-        return h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, c.title), h('span', { style: 'color:var(--muted)' }, fmtDay(c.paper_date))),
-          x.absent ? h('div', { style: 'margin-top:6px;color:var(--bad);font-weight:600' }, 'Absent') : h('div', { style: 'margin-top:6px;font-size:22px;font-weight:700;color:var(--navy)' }, Number(x.marks) + ' / ' + Number(c.out_of), pc != null ? h('span', { style: 'font-size:14px;color:var(--muted);font-weight:400' }, '   ' + pc + '%') : null)); })
-        : [h('div', { class: 'msg info' }, 'No paper score yet. Your checked papers will appear here.')]));
-    }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    (async () => {
+      try {
+        const [scores, sheets, open] = await Promise.all([SB.select('paper_scores?select=marks,absent,remark,paper_checks(title,paper_date,out_of)'), SB.select('answer_sheets?select=*&order=created_at.desc'), SB.select('paper_checks?select=*&accepting=eq.true&qp_path=not.is.null&key_path=not.is.null&order=paper_date.desc')]);
+        const done = (sheets || []).filter((x) => x.status === 'done'), doneIds = new Set(done.map((x) => x.source + x.source_id));
+        const toSubmit = (open || []).filter((c) => !doneIds.has('check' + c.id));
+        const manual = (scores || []).filter((x) => x.paper_checks && x.remark !== 'ai').sort((a, b2) => (b2.paper_checks.paper_date || '').localeCompare(a.paper_checks.paper_date || ''));
+        const parts = [];
+        if (toSubmit.length) parts.push(h('h3', { style: 'margin:6px 0' }, 'Papers to submit'), ...toSubmit.map((c) => h('div', { class: 'card' }, h('b', {}, c.title), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, fmtDay(c.paper_date) + '  |  out of ' + Number(c.out_of)),
+          h('button', { class: 'btn line', onclick: () => openViewer(c.title, c.qp_path, false) }, 'View question paper'), studentSheetBox('check', c, c.title))));
+        if (done.length) parts.push(h('h3', { style: 'margin:14px 0 6px' }, 'My checked papers'), ...done.map((x) => h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, x.title || 'Paper'), h('span', { style: 'color:var(--muted)' }, fmtDay(String(x.checked_at || x.created_at).slice(0, 10)))),
+          h('div', { style: 'margin:6px 0;font-size:22px;font-weight:700;color:var(--navy)' }, Number(x.marks) + ' / ' + Number(x.out_of), pct(x.marks, x.out_of) != null ? h('span', { style: 'font-size:14px;color:var(--muted);font-weight:400' }, '   ' + pct(x.marks, x.out_of) + '%') : null),
+          h('button', { class: 'btn gold', onclick: () => openSheetResult(x, x.title) }, 'See checked paper'))));
+        if (manual.length) parts.push(h('h3', { style: 'margin:14px 0 6px' }, 'Marks given by your teacher'), ...manual.map((x) => { const c = x.paper_checks, pc = x.marks != null && Number(c.out_of) ? pct(x.marks, c.out_of) : null;
+          return h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, c.title), h('span', { style: 'color:var(--muted)' }, fmtDay(c.paper_date))),
+            x.absent ? h('div', { style: 'margin-top:6px;color:var(--bad);font-weight:600' }, 'Absent') : h('div', { style: 'margin-top:6px;font-size:22px;font-weight:700;color:var(--navy)' }, Number(x.marks) + ' / ' + Number(c.out_of), pc != null ? h('span', { style: 'font-size:14px;color:var(--muted);font-weight:400' }, '   ' + pc + '%') : null)); }));
+        box.replaceChildren(...(parts.length ? parts : [h('div', { class: 'msg info' }, 'No paper yet. Papers to submit and your scores will appear here.')]));
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    })();
     return h('div', {}, h('h2', {}, 'Paper Score'), box);
   }
 
