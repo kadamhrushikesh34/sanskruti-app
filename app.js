@@ -2211,11 +2211,13 @@ body.viewing{overflow:hidden}
 
   // ---- Papers written by students and checked by the answer key (Paper Checking and Mission Board) ----
   const SHEET_SRC = { check: { table: 'paper_checks', qp: 'qp_path' }, mission: { table: 'mission_papers', qp: 'file_path' } };
-  async function putPdf(file, folder) {
+  async function putPdf(file, folder, opt) {
+    opt = opt || {};
     if (!file) throw new Error('Please choose a PDF file.');
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error('Please choose a PDF file.');
-    if (file.size > 20 * 1024 * 1024) throw new Error('The PDF must be smaller than 20 MB.');
-    const path = folder + '/' + newId() + '.pdf';
+    const maxMb = opt.maxMb || 20;
+    if (file.size > maxMb * 1024 * 1024) throw new Error('The PDF must be smaller than ' + maxMb + ' MB.' + (maxMb > 20 ? ' Scan with a lower quality (150 dpi, black and white) to make it smaller.' : ''));
+    const path = folder + '/' + (opt.prefix || '') + newId() + '.pdf';
     await SB.upload('materials', path, new File([file], 'paper.pdf', { type: 'application/pdf' }));
     return path;
   }
@@ -2342,17 +2344,57 @@ body.viewing{overflow:hidden}
         source === 'mission' ? h('button', { class: 'btn ' + (p.accepting === false ? 'gold' : 'line'), onclick: async () => { try { const v = p.accepting === false; await SB.update(T.table + '?id=eq.' + p.id, { accepting: v }); p.accepting = v; drawTop(); } catch (e) { bad(e); } } },
           p.accepting === false ? 'Students cannot submit now. Tap to allow' : 'Students can submit. Tap to stop submissions') : addForm());
     }
-    // Paper Checking: the Director or the teacher adds each student's written paper
+    // Paper Checking: the Director or the teacher scans the whole class into ONE PDF; the app finds each student's pages by name and roll number
     function addForm() {
-      const sel = h('select', { id: 'as_stu' }, h('option', { value: '' }, 'Loading students...')), wrap = h('div', { class: 'card', style: 'background:var(--soft)' });
+      const wrap = h('div', { class: 'card', style: 'background:var(--soft)' }), prog = h('div', {});
+      const say = (t, cls) => prog.replaceChildren(h('div', { class: 'msg ' + (cls || 'info') }, t));
+      async function classUpload(f) {
+        let path = null;
+        try {
+          say('Uploading the class PDF...');
+          path = await putPdf(f, 'papers/' + p.id, { maxMb: 50, prefix: 'class-' });
+          const lib = await loadPdfLib(), total = (await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise).numPages;
+          const starts = []; for (let n = 1; n <= total; n += 20) starts.push(n);
+          const labels = []; let next = 0, readPages = 0, fail = null;
+          const worker = async () => {
+            while (next < starts.length && !fail) {
+              const from = starts[next++];
+              try { const r = await SB.action({ action: 'batch_labels', paper_id: p.id, path, from }); labels.push(...(r.labels || [])); readPages += (r.labels || []).length; say('Reading the pages and finding the students... ' + readPages + ' of ' + total + ' pages'); }
+              catch (e) { fail = e; }
+            }
+          };
+          say('Reading the pages and finding the students... 0 of ' + total + ' pages');
+          await Promise.all([worker(), worker(), worker()]);
+          if (fail) throw fail;
+          say('Cutting the papers of each student...');
+          const r = await SB.action({ action: 'batch_split', paper_id: p.id, path, labels });
+          path = null;
+          const created = r.created || [];
+          prog.replaceChildren(h('div', { class: 'msg ok' }, created.length + ' students found. Checking started. Keep this page open until it finishes.'),
+            (r.unmatched || []).length ? h('div', { class: 'msg err' }, 'Could not find the student for: ' + r.unmatched.map((u) => 'pages ' + u.pages + (u.read_roll || u.read_name ? ' (read: ' + [u.read_roll, u.read_name].filter(Boolean).join(', ') + ')' : '')).join('; ') + '. Add these papers one by one below.') : null,
+            (r.missing || []).length ? h('div', { class: 'msg info' }, 'No paper found for: ' + r.missing.map((m) => m.roll_no + ' ' + m.name).join(', ') + '.') : null);
+          loadList();
+          let q = 0, doneN = 0; const status = h('div', { class: 'msg info' }, 'Checking 0 of ' + created.length); prog.append(status);
+          const chk = async () => { while (q < created.length) { const c = created[q++]; try { await runSheetCheck(c.sheet_id); } catch (e) { /* the list shows the error of this paper */ } doneN++; status.textContent = 'Checked ' + doneN + ' of ' + created.length; loadList(); } };
+          await Promise.all([chk(), chk(), chk()]);
+          status.textContent = 'Finished. ' + doneN + ' papers checked.'; loadList();
+        } catch (e) {
+          say(errText(e), 'err');
+          if (path) SB.removeFiles('materials', [path]).catch(() => {});
+        }
+      }
+      const sel = h('select', { id: 'as_stu' }, h('option', { value: '' }, 'Loading students...'));
       SB.select('students?select=id,roll_no,full_name&status=eq.active&standard=eq.' + p.standard + '&order=roll_no.asc').then((r) => { sel.replaceChildren(h('option', { value: '' }, 'Select student'), ...(r || []).map((x) => h('option', { value: x.id }, x.roll_no + '  ' + x.full_name))); }, bad);
-      wrap.append(h('b', {}, 'Add a student\'s written paper'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, 'Scan all pages of the student into one PDF. Choose the student, then upload.'), sel,
-        h('div', { style: 'margin-top:8px' }, pdfButton('Upload written paper (PDF)', async (f) => {
+      wrap.append(h('b', {}, 'Written papers of the whole class'),
+        h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, 'Scan the papers of all students one after another into ONE PDF (up to 50 MB). Every student must write his name and roll number on the first page. The app finds each student, checks the paper by the answer key and records the marks.'),
+        pdfButton('Upload whole class PDF', classUpload, 'gold'), prog,
+        h('div', { style: 'margin-top:14px' }, h('b', {}, 'Or add one student\'s paper')), sel,
+        h('div', { style: 'margin-top:8px' }, pdfButton('Upload this student\'s paper (PDF)', async (f) => {
           if (!sel.value) return bad(new Error('Please select the student first.'));
           msg.replaceChildren(h('div', { class: 'msg info' }, 'Uploading...'));
           try { const path = await putPdf(f, 'answers/' + sel.value); await SB.insert('answer_sheets', [{ source, source_id: p.id, student_id: sel.value, title, file_path: path }]); msg.replaceChildren(h('div', { class: 'msg ok' }, 'Added. Now press "Check now" below.')); sel.value = ''; loadList(); }
           catch (e) { bad(/duplicate|unique/i.test(errText(e)) ? new Error('This student already has a paper here. Delete it below first to add again.') : e); }
-        }, 'gold')));
+        })));
       return wrap;
     }
     async function loadList() {
