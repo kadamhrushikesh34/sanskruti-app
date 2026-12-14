@@ -128,7 +128,7 @@ body.viewing{overflow:hidden}
   const state = { profile: null, teacher: null, tab: 'home', loginTab: 'student' };
 
   // ---- shell ----
-  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', pscore: '💯', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
+  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
   const MENU_BG = ['#0f5e56,#0c4a44', '#14598c,#0e436d', '#8a1b1b,#6a1212', '#d4851f,#b86a10', '#5a2a96,#431f73', '#2e3a85,#232c68', '#9a4410,#7a3309', '#16774b,#115c3a'];
   function menuGo(id) { state.tab = id; render(); window.scrollTo(0, 0); }
   function openDrawer() {
@@ -2575,6 +2575,81 @@ body.viewing{overflow:hidden}
       h('button', { class: 'btn line', onclick: () => { SB.signOut(); state.profile = null; state.tab = 'home'; loginScreen(); } }, 'Log out')), changePasswordScreen(false));
   }
 
+
+  // ---------- Recorded Videos: the Director (or a teacher with the material right) adds a video link for a class ----------
+  function videoInfo(link) {
+    const u = (link || '').trim(); let m;
+    if ((m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/))([A-Za-z0-9_-]{6,})/))) return { kind: 'YouTube', embed: 'https://www.youtube-nocookie.com/embed/' + m[1] + '?rel=0&modestbranding=1' };
+    if ((m = u.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/))) return { kind: 'Google Drive', embed: 'https://drive.google.com/file/d/' + m[1] + '/preview' };
+    return { kind: 'Link', embed: null };
+  }
+  function videosScreen() {
+    const p = state.profile, isStu = p.role === 'student', box = h('div', {}), top = h('div', {});
+    let rows = [], cls = '', subj = '';
+    const allowed = isStu ? [] : staffStds(STDS);
+    async function load() {
+      rows = isStu ? ((await SB.select('recorded_videos?select=*&order=created_at.desc')) || []) : (cls ? ((await SB.select('recorded_videos?select=*&standard=eq.' + cls + '&order=created_at.desc')) || []) : []);
+    }
+    function play(v) {
+      const info = videoInfo(v.link);
+      box.replaceChildren(h('button', { class: 'btn line', onclick: draw }, '← Back to videos'), h('h3', { style: 'margin:12px 0 4px' }, v.title), h('p', { style: 'margin:0 0 10px;color:var(--muted)' }, [v.subject, v.chapter].filter(Boolean).join('  |  ')),
+        info.embed ? h('div', { style: 'position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden' }, h('iframe', { src: info.embed, title: v.title, allow: 'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen', allowfullscreen: 'true', referrerpolicy: 'strict-origin-when-cross-origin', style: 'position:absolute;inset:0;width:100%;height:100%;border:0' })) : h('div', { class: 'msg info' }, 'This video opens in a new page.'),
+        h('p', { style: 'margin-top:12px' }, h('a', { class: 'btn gold', href: v.link, target: '_blank', rel: 'noopener noreferrer' }, info.embed ? 'Open in ' + info.kind : 'Open video')));
+    }
+    function card(v) {
+      return h('div', { class: 'card' }, h('h3', { style: 'margin:0 0 4px' }, v.title),
+        h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, [v.subject, v.chapter, v.medium && !isStu ? v.medium : null, fmtDay(String(v.created_at).slice(0, 10))].filter(Boolean).join('  |  ')),
+        h('div', { class: 'row' }, h('button', { class: 'btn gold', onclick: () => play(v) }, '▶ Watch'),
+          isStu ? null : h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this video from the app? (The video itself stays on YouTube / Drive.)')) return; try { await SB.remove('recorded_videos?id=eq.' + v.id); await load(); draw(); } catch (e) { box.prepend(h('div', { class: 'msg err' }, errText(e))); } } }, 'Delete')));
+    }
+    function addForm() {
+      const std = h('select', { id: 'rv_std' }, h('option', { value: '' }, 'Select class'), allowed.map((s) => h('option', { value: s }, stdLabel(s))));
+      const med = h('select', { id: 'rv_med' }, h('option', { value: '' }, 'All mediums'), MEDIUMS.map((m) => h('option', { value: m }, m)));
+      const sub = h('select', { id: 'rv_subj' });
+      const fillSub = () => { sub.replaceChildren(h('option', { value: '' }, std.value === 'MSCIT' ? 'Not needed' : 'Select subject'), ...subjectsFor(std.value).map((s) => h('option', { value: s }, s))); };
+      const title = h('input', { id: 'rv_title', placeholder: 'e.g. Real numbers, lecture 1' }), chapter = h('input', { id: 'rv_chapter', placeholder: 'Optional, e.g. Chapter 1' }), link = h('input', { id: 'rv_link', placeholder: 'Paste the YouTube or Google Drive link', inputmode: 'url' });
+      const msg = h('div', {}); std.value = cls || ''; fillSub();
+      const sync = () => { med.parentNode.hidden = std.value === 'MSCIT'; sub.parentNode.hidden = std.value === 'MSCIT'; };
+      std.addEventListener('change', () => { fillSub(); sync(); });
+      const save = h('button', { class: 'btn gold', id: 'rv_save', onclick: async () => {
+        msg.replaceChildren(); const ms = std.value === 'MSCIT', url = link.value.trim();
+        const err = (t) => msg.replaceChildren(h('div', { class: 'msg err' }, t));
+        if (!std.value) return err('Please select the class.');
+        if (!ms && !sub.value) return err('Please select the subject.');
+        if (!title.value.trim()) return err('Please type the video title.');
+        if (!/^https?:\/\//i.test(url)) return err('Please paste the full video link (it starts with https://).');
+        save.disabled = true;
+        try {
+          await SB.insert('recorded_videos', [{ title: title.value.trim(), standard: std.value, medium: ms ? null : (med.value || null), subject: ms ? null : sub.value, chapter: chapter.value.trim() || null, link: url, created_by: SB.userId }]);
+          title.value = ''; chapter.value = ''; link.value = ''; cls = std.value; msg.replaceChildren(h('div', { class: 'msg ok' }, 'Video added for ' + stdLabel(std.value) + '.')); await load(); drawList();
+        } catch (e) { err(errText(e)); }
+        save.disabled = false;
+      } }, 'Add video');
+      const wrap = h('div', { class: 'card' }, h('h3', {}, 'Add a recorded video'), h('p', { style: 'margin:0 0 10px;color:var(--muted)' }, 'Upload the video to YouTube as Unlisted (or to Google Drive), then paste its link here. Only students of the class you choose will see it.'),
+        h('div', { class: 'grid' }, field('Class', std), field('Medium', med), field('Subject', sub), field('Chapter', chapter), field('Title', title), field('Video link', link)), h('div', { style: 'margin-top:12px' }, save), msg);
+      setTimeout(sync, 0); return wrap;
+    }
+    const listBox = h('div', {});
+    function drawList() {
+      const list = rows.filter((v) => !subj || v.subject === subj);
+      const subs = Array.from(new Set(rows.map((v) => v.subject).filter(Boolean)));
+      listBox.replaceChildren(
+        subs.length > 1 ? h('div', { class: 'row', style: 'margin-bottom:10px' }, field('Subject', (() => { const sel = h('select', { id: 'rv_filter' }, h('option', { value: '' }, 'All subjects'), subs.map((x) => h('option', { value: x }, x))); sel.value = subj; sel.addEventListener('change', () => { subj = sel.value; drawList(); }); return sel; })())) : null,
+        ...(list.length ? list.map(card) : [h('div', { class: 'msg info' }, isStu ? 'No recorded videos have been added for your class yet.' : (cls ? 'No videos added for ' + stdLabel(cls) + ' yet.' : 'Select a class to see its videos.'))]));
+    }
+    function draw() {
+      const parts = [];
+      if (!isStu) {
+        const pick = h('select', { id: 'rv_class' }, h('option', { value: '' }, 'Select class'), allowed.map((s) => h('option', { value: s }, stdLabel(s)))); pick.value = cls;
+        pick.addEventListener('change', async () => { cls = pick.value; subj = ''; try { await load(); } catch (e) { rows = []; } drawList(); });
+        parts.push(addForm(), h('div', { class: 'card' }, h('h3', {}, 'Videos of a class'), field('Class', pick)));
+      }
+      box.replaceChildren(...parts, listBox); drawList();
+    }
+    (async () => { try { await load(); draw(); } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); } })();
+    return h('div', {}, h('h2', {}, 'Recorded Videos'), top, box);
+  }
+
   function moreScreen() {
     return h('div', {}, h('h2', {}, 'More'), (state.more || []).map(([id, l]) => h('button', { class: 'pick folder', onclick: () => { state.tab = id; render(); } }, h('b', {}, l))));
   }
@@ -2587,12 +2662,12 @@ body.viewing{overflow:hidden}
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], state.myStd === 'MSCIT' ? null : ['results', 'Results']].filter(Boolean);
     const hasMat = state.teacher && (state.teacher.perms || []).includes('material');
-    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['pcheck', 'Paper Checking']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
-      : [['tests', 'Test Series'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']].filter(([id]) => !(state.myStd === 'MSCIT' && ['results', 'mission', 'pscore'].includes(id)));
+    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['pcheck', 'Paper Checking']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
+      : [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']].filter(([id]) => !(state.myStd === 'MSCIT' && ['results', 'mission', 'pscore'].includes(id)));
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, pscore: paperScoreScreen };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, videos: videosScreen, pscore: paperScoreScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
