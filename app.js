@@ -2425,7 +2425,16 @@ body.viewing{overflow:hidden}
     async function loadList() {
       clearTimeout(timer);
       try {
-        const rows = (await SB.select('answer_sheets?select=*,students(roll_no,full_name)&source=eq.' + source + '&source_id=eq.' + p.id + '&order=created_at.asc')) || [];
+        const rows = (await SB.select('answer_sheets?select=*,students(roll_no,full_name,standard,gender)&source=eq.' + source + '&source_id=eq.' + p.id + '&order=created_at.asc')) || [];
+        // parent numbers (only staff who may see them get rows back), for the manual WhatsApp "Send" button
+        const dn = rows.filter((x) => x.status === 'done' && x.student_id).map((x) => x.student_id), cm = {};
+        if (dn.length) { try { ((await SB.select('student_contacts?select=student_id,mobile,parent_mobile,parent_name&student_id=in.(' + dn.join(',') + ')')) || []).forEach((c) => { cm[c.student_id] = c; }); } catch (e) { /* no right to see numbers */ } }
+        const waBtn = (x) => {
+          const c = cm[x.student_id], n = c && (c.parent_mobile || c.mobile); if (!n || !x.students) return null;
+          const pc2 = pct(x.marks, x.out_of), cl = !x.students.standard ? '' : x.students.standard === 'MSCIT' ? 'MS-CIT' : 'इयत्ता ' + x.students.standard;
+          const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', आपला पाल्य ' + x.students.full_name + (cl ? ' (' + cl + ')' : '') + ' यांनी "' + (title || x.title || 'पेपर') + '" या पेपरमध्ये ' + nz(x.out_of) + ' पैकी ' + nz(x.marks) + ' गुण' + (pc2 != null ? ' (' + pc2 + '%)' : '') + ' मिळवले आहेत. तपासलेला पेपर ॲपमध्ये Paper Score मध्ये पाहता येईल. - संस्कृती क्लासेस, सोमठाणे';
+          return h('a', { class: 'btn line', href: 'https://wa.me/91' + n + '?text=' + encodeURIComponent(t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Send to parent');
+        };
         const pend = rows.filter((s) => s.status === 'uploaded' || s.status === 'error');
         const go = async (s) => { try { await SB.action({ action: 'check_sheet', sheet_id: s.id }); } catch (e) { bad(e); } loadList(); };
         list.replaceChildren(h('h3', { style: 'margin:12px 0 6px' }, (source === 'check' ? 'Written papers added (' : 'Papers submitted by students (') + rows.length + ')'),
@@ -2434,6 +2443,7 @@ body.viewing{overflow:hidden}
             s.status === 'done' ? h('div', { style: 'margin:4px 0;font-weight:700' }, Number(s.marks) + ' / ' + Number(s.out_of)) : null, s.status === 'error' && s.error ? h('div', { style: 'color:var(--bad);font-size:13px;margin:4px 0' }, s.error) : null,
             h('div', { class: 'row', style: 'margin-top:6px' },
               s.status === 'done' ? h('button', { class: 'btn line', onclick: () => openSheetResult(s, ((s.students ? s.students.full_name : s.ext_name) || '') + ' - ' + (title || '')) }, 'Checked paper') : null,
+              s.status === 'done' ? waBtn(s) : null,
               h('button', { class: 'btn line', onclick: () => openViewer('Written paper', s.file_path, true) }, 'Written paper'),
               s.status !== 'checking' ? h('button', { class: 'btn ' + (s.status === 'done' ? 'line' : 'gold'), onclick: () => go(s) }, s.status === 'done' ? 'Check again' : 'Check now') : null,
               h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this submitted paper?')) return; try { await SB.remove('answer_sheets?id=eq.' + s.id); SB.removeFiles('materials', [s.file_path]).catch(() => {}); loadList(); } catch (e) { bad(e); } } }, 'Delete')))) : [h('div', { class: 'msg info' }, source === 'check' ? 'No written paper added yet.' : 'No student has submitted yet.')]));
