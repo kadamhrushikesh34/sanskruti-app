@@ -2079,12 +2079,12 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
   function webAdminScreen() {
     const body = h('div', {});
     let tab = state.webTab || 'inq';
-    const TABS = [['inq', 'Enquiries'], ['ban', 'Toppers'], ['prod', 'Products'], ['rev', 'Reviews'], ['links', 'Links']];
+    const TABS = [['inq', 'Enquiries'], ['res', 'Results'], ['ban', 'Toppers'], ['prod', 'Products'], ['rev', 'Reviews'], ['links', 'Links']];
     const err = (el, e) => el.replaceChildren(h('div', { class: 'msg err' }, errText(e)));
     function draw() {
       state.webTab = tab;
       const bar = h('div', { class: 'row', style: 'flex-wrap:wrap;margin:10px 0' }, TABS.map(([id, l]) => h('button', { class: 'btn ' + (tab === id ? '' : 'line'), onclick: () => { tab = id; draw(); } }, l)));
-      const f = { inq: inquiriesTab, ban: bannersTab, prod: productsTab, rev: reviewsTab, links: linksTab }[tab];
+      const f = { inq: inquiriesTab, res: resultCardsTab, ban: bannersTab, prod: productsTab, rev: reviewsTab, links: linksTab }[tab];
       body.replaceChildren(bar, f());
     }
 
@@ -2107,6 +2107,45 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
         }));
       }, (e) => err(box, e));
       return box;
+    }
+
+    function resultCardsTab() {
+      const box = h('div', {}), msg = h('div', {});
+      const nm = h('input', { id: 'rc_name', placeholder: 'Student name', maxlength: '80' });
+      const pc = h('input', { id: 'rc_pct', type: 'number', inputmode: 'decimal', min: '0', max: '100', step: '0.01', placeholder: 'e.g. 92.40' });
+      const yr = h('input', { id: 'rc_year', inputmode: 'numeric', maxlength: '4', value: String(new Date().getFullYear()) });
+      const sd = h('select', { id: 'rc_std' }, [h('option', { value: '' }, 'Not shown')].concat(['10', '9', '8', '7', '6', '5'].map((x) => h('option', { value: x, selected: x === '10' ? true : null }, 'Std ' + x))));
+      const nt = h('input', { id: 'rc_note', placeholder: 'Optional, e.g. Science 98 | Maths 96', maxlength: '120' });
+      const ph = h('input', { id: 'rc_photo', type: 'file', accept: 'image/jpeg,image/png,image/webp' });
+      async function load() {
+        box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+        try {
+          const rows = await SB.select('result_cards?select=*&order=year.desc,percent.desc,created_at.asc');
+          box.replaceChildren(...(rows && rows.length ? rows.map((r) => h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' },
+            h('div', {}, h('b', {}, r.name), h('div', { style: 'color:var(--muted);font-size:13px' }, Number(r.percent) + '%  |  ' + (r.standard ? 'Std ' + r.standard + '  |  ' : '') + 'Passed out ' + r.year + (r.note ? '  |  ' + r.note : '') + (r.photo_path ? '  |  photo' : ''))),
+            h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete the result of ' + r.name + ' from the website?')) return; try { await SB.remove('result_cards?id=eq.' + r.id); if (r.photo_path) await SB.removeFiles('site', [r.photo_path]).catch(() => {}); load(); } catch (e) { err(msg, e); } } }, 'Delete')))) : [h('div', { class: 'msg info' }, 'No result yet. Add students below. They appear on the website as cards that slide left and right.')]));
+        } catch (e) { err(box, e); }
+      }
+      const add = h('button', { class: 'btn gold', onclick: async () => {
+        msg.replaceChildren();
+        const name = nm.value.trim(), p = Number(pc.value), y = yr.value.trim(), f = ph.files[0];
+        if (name.length < 2) return msg.append(h('div', { class: 'msg err' }, 'Please type the student name.'));
+        if (pc.value === '' || !(p >= 0 && p <= 100)) return msg.append(h('div', { class: 'msg err' }, 'Percent must be a number from 0 to 100.'));
+        if (!/^\d{4}$/.test(y)) return msg.append(h('div', { class: 'msg err' }, 'Year must be 4 digits, for example 2026.'));
+        if (f && f.size > 2 * 1024 * 1024) return msg.append(h('div', { class: 'msg err' }, 'The photo must be under 2 MB.'));
+        add.disabled = true; let path = null;
+        try {
+          if (f) { path = 'results/' + newId() + '-' + safeName(f.name); await SB.upload('site', path, f); }
+          try { await SB.insert('result_cards', [{ name, percent: p, year: y, standard: sd.value || null, note: nt.value.trim() || null, photo_path: path }]); } catch (e) { if (path) await SB.removeFiles('site', [path]).catch(() => {}); throw e; }
+          nm.value = ''; pc.value = ''; nt.value = ''; ph.value = '';
+          msg.append(h('div', { class: 'msg ok' }, 'Added. It is now on the website.')); load();
+        } catch (e) { err(msg, e); }
+        add.disabled = false;
+      } }, 'Add result');
+      load();
+      return h('div', {}, h('div', { class: 'card' }, h('h3', {}, 'Add a student result for the website'),
+        h('div', { class: 'msg info' }, 'This is shown to everyone on the public website. Add a student only after the parent has agreed (a WhatsApp "yes" is enough). Add a photo only with the parent\'s permission.'),
+        field('Student name', nm), h('div', { class: 'grid' }, field('Percent', pc), field('Year of passing out', yr)), h('div', { class: 'grid' }, field('Standard', sd), field('Note (optional)', nt)), field('Photo (optional)', ph), msg, add), box);
     }
 
     function bannersTab() {
