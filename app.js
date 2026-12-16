@@ -129,7 +129,7 @@ body.viewing{overflow:hidden}
 
   // ---- shell ----
   const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', report: '📊', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
-  const MENU_BG = ['#0f5e56,#0c4a44', '#14598c,#0e436d', '#8a1b1b,#6a1212', '#d4851f,#b86a10', '#5a2a96,#431f73', '#2e3a85,#232c68', '#9a4410,#7a3309', '#16774b,#115c3a'];
+  const MENU_BG = ['#2c3c8a,#1f2a5c', '#0f6a7a,#0b4b57', '#d9a74e,#b27d22', '#8a3b52,#5f2538', '#3a4fa3,#27357a', '#1b7a5a,#115c3a', '#a0561f,#7a3d12', '#5b3a8c,#40276b'];
   function menuGo(id) { state.tab = id; render(); window.scrollTo(0, 0); }
   function openDrawer() {
     const close = () => { ov.remove(); };
@@ -151,7 +151,37 @@ body.viewing{overflow:hidden}
       + '.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 18px}.tile{position:relative;min-height:112px;border:0;border-radius:18px;color:#fff;text-align:left;padding:14px;font:inherit;font-size:17px;font-weight:700;cursor:pointer;overflow:hidden}.tile i{position:absolute;right:12px;bottom:8px;font-style:normal;font-size:38px}.tile span{display:block;max-width:62%}';
     document.head.appendChild(st);
   })();
+
+  // ---- look of the app: royal navy and gold, soft cards, rounded header (Option B) ----
+  (function () {
+    const lk = document.createElement('link'); lk.rel = 'stylesheet'; lk.href = 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Lora:wght@500;600;700&family=Tiro+Devanagari+Marathi&display=swap'; document.head.appendChild(lk);
+    const st = document.createElement('style');
+    st.textContent = `:root{--bg:#eef0f7;--soft:#eef0f7;--line:#e3e6f0;--shadow:0 8px 22px rgba(31,42,92,.09)}
+html,body{font-family:'DM Sans',system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+h2,h3,h4,.big{font-family:Lora,'Tiro Devanagari Marathi',Georgia,serif}
+header.top{background:linear-gradient(160deg,#27357a,#1f2a5c);border-radius:0 0 22px 22px;padding:14px 16px;box-shadow:0 6px 18px rgba(31,42,92,.22)}
+header.top small{color:#e6cf9b}
+.card{border:1px solid rgba(31,42,92,.05);border-radius:16px;box-shadow:var(--shadow)}
+.welcome{border-radius:20px;padding:16px;box-shadow:0 12px 30px rgba(31,42,92,.18)}.welcome small{color:var(--gold);font-weight:700;letter-spacing:.04em}
+.btn{border-radius:12px}.btn.gold{box-shadow:0 4px 12px rgba(200,150,62,.35)}
+.pick{border:1px solid rgba(31,42,92,.06);border-radius:14px;box-shadow:0 4px 14px rgba(31,42,92,.06);padding:12px 14px}
+.tabs button{border-radius:12px;border-color:var(--line)}
+input,select,textarea{border-radius:10px;border-color:#d5d9e8}
+.msg{border-radius:12px}.scroll{border-radius:14px}
+.tile{border-radius:20px!important;box-shadow:0 10px 22px rgba(31,42,92,.2)}
+.drawer-head,.viewer-top{background:linear-gradient(160deg,#27357a,#1f2a5c)}
+@media(max-width:899px){
+ nav.bar{border:0;border-radius:22px 22px 0 0;box-shadow:0 -6px 20px rgba(31,42,92,.1)}
+ nav.bar button.on{border-top:0;margin-top:0;position:relative}
+ nav.bar button.on:after{content:'';display:block;width:20px;height:3px;background:var(--gold);border-radius:3px;margin:4px auto 0}
+ body.home-tab header.top{position:relative;z-index:0;padding-bottom:62px}
+ body.home-tab main{padding-top:0}
+ body.home-tab main .welcome{position:relative;z-index:1;margin-top:-48px}
+}`;
+    document.head.appendChild(st);
+  })();
   function shell(content, navItems) {
+    document.body.classList.toggle('home-tab', state.tab === 'home' && !!navItems);
     root.replaceChildren(...[
       h('header', { class: 'top' }, navItems ? h('button', { class: 'menu-btn', 'aria-label': 'Menu', onclick: openDrawer }, '☰') : null, h('img', { src: 'logo.png', alt: '' }), h('div', {}, h('b', {}, 'SANSKRUTI CLASSES'), h('small', {}, 'Somthane  |  Moto to Give Best Education'))),
       navItems ? h('nav', { class: 'bar' }, navItems.map(([id, label, on]) => h('button', { class: (on === undefined ? state.tab === id : on) ? 'on' : '', onclick: () => { state.tab = id; render(); } }, label))) : null,
@@ -2826,7 +2856,8 @@ body.viewing{overflow:hidden}
   function homeScreen() {
     const p = state.profile, name = p.full_name;
     if (p.role === 'director' && !state.cleaned) { state.cleaned = true; autoCleanup(); }
-    return h('div', {}, h('div', { class: 'card' }, h('h2', { style: 'margin:0 0 4px' }, 'Welcome, ' + name), h('p', { style: 'margin:0;color:var(--muted)' }, p.role === 'director' ? 'Director' : p.role === 'teacher' ? 'Teacher' : 'Student')),
+    const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+    return h('div', {}, h('div', { class: 'card welcome' }, h('small', {}, greet.toUpperCase()), h('h2', { style: 'margin:2px 0 4px' }, 'Welcome, ' + name), h('p', { style: 'margin:0;color:var(--muted)' }, (p.role === 'director' ? 'Director' : p.role === 'teacher' ? 'Teacher' : 'Student') + (p.role === 'student' && state.myStd ? '  |  ' + stdLabel(state.myStd) : ''))),
       p.role === 'director' ? directorSummary() : '',
       h('div', { class: 'card' }, h('h3', {}, 'Batch timings'), h('p', { style: 'margin:0' }, 'Std 5 to 10: Evening 4:00 PM to 7:00 PM'), h('p', { style: 'margin:4px 0 0' }, 'MS-CIT: Morning 7:00 AM to 7:00 PM')),
       homeNotices(),
