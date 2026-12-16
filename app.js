@@ -2620,9 +2620,40 @@ body.viewing{overflow:hidden}
   }
 
   // ---- home and profile ----
+  // Director home: today at a glance
+  function directorSummary() {
+    const inr = (n) => '\u20b9' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+    const box = h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px' });
+    const go = (tab, feeTab) => () => { state.tab = tab; if (feeTab) state.feeTab = feeTab; render(); window.scrollTo(0, 0); };
+    const card = (label, big, sub, onclick, warn) => h('button', { class: 'card', style: 'margin:0;text-align:left;cursor:pointer;font:inherit;color:inherit;border-color:' + (warn ? 'var(--gold)' : 'var(--line)') + (warn ? ';box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 35%,transparent)' : ''), onclick },
+      h('small', { style: 'color:var(--muted);display:block' }, label), h('div', { style: 'font-size:1.45rem;font-weight:800;margin:2px 0;color:var(--navy)' }, big), h('small', { style: 'color:var(--muted)' }, sub || ' '));
+    box.append(h('div', { class: 'msg info', style: 'grid-column:1/-1;margin:0' }, 'Loading today\'s summary...'));
+    (async () => {
+      try {
+        const day = todayIso();
+        const [att, hol, pays, wait, fs] = await Promise.all([
+          SB.select('attendance?select=status,students(standard)&day=eq.' + day), SB.select('holidays?select=note&day=eq.' + day),
+          SB.select('payments?select=amount&status=eq.approved&paid_on=eq.' + day), SB.select('payments?select=amount&status=eq.pending'),
+          SB.select('fee_summary?select=standard,paid,pending,total_fee&status=eq.active')]);
+        const students = fs || [], marked = new Set((att || []).map((a) => a.students && a.students.standard).filter(Boolean));
+        const absent = (att || []).filter((a) => a.status === 'A').length, present = (att || []).filter((a) => a.status === 'P').length;
+        const classes = Array.from(new Set(students.map((r) => r.standard))).filter((c) => !marked.has(c)).sort((a, b) => (a === 'MSCIT') - (b === 'MSCIT') || Number(a) - Number(b));
+        const isHoliday = hol && hol.length;
+        const todayTotal = (pays || []).reduce((a, x) => a + Number(x.amount), 0), waitTotal = (wait || []).reduce((a, x) => a + Number(x.amount), 0);
+        const pendRows = students.filter((r) => Number(r.pending) > 0), pendTotal = pendRows.reduce((a, r) => a + Number(r.pending), 0);
+        box.replaceChildren(
+          card('Absent today', isHoliday ? 'Holiday' : String(absent), isHoliday ? (hol[0].note || '') : (att && att.length ? present + ' present' + (classes.length ? '. Not taken: ' + classes.map(stdLabel).join(', ') : '') : 'Attendance not taken yet'), go('attendance'), !isHoliday && !(att && att.length)),
+          card('Fees collected today', inr(todayTotal), (pays || []).length + ' receipts', go('fees', 'paid')),
+          card('Waiting for approval', String((wait || []).length), (wait || []).length ? inr(waitTotal) + ' collected by teachers' : 'Nothing waiting', go('fees', 'approve'), (wait || []).length > 0),
+          card('Total pending fees', inr(pendTotal), pendRows.length + ' of ' + students.length + ' students', go('fees', 'pending')));
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err', style: 'grid-column:1/-1;margin:0' }, 'Could not load today\'s summary. ' + errText(e))); }
+    })();
+    return box;
+  }
   function homeScreen() {
     const p = state.profile, name = p.full_name;
     return h('div', {}, h('div', { class: 'card' }, h('h2', { style: 'margin:0 0 4px' }, 'Welcome, ' + name), h('p', { style: 'margin:0;color:var(--muted)' }, p.role === 'director' ? 'Director' : p.role === 'teacher' ? 'Teacher' : 'Student')),
+      p.role === 'director' ? directorSummary() : '',
       h('div', { class: 'card' }, h('h3', {}, 'Batch timings'), h('p', { style: 'margin:0' }, 'Std 5 to 10: Evening 4:00 PM to 7:00 PM'), h('p', { style: 'margin:4px 0 0' }, 'MS-CIT: Morning 7:00 AM to 7:00 PM')),
       homeNotices(),
       h('h2', { style: 'margin:18px 0 4px' }, 'What are you looking for?'),
