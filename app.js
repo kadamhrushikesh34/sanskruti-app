@@ -128,7 +128,7 @@ body.viewing{overflow:hidden}
   const state = { profile: null, teacher: null, tab: 'home', loginTab: 'student' };
 
   // ---- shell ----
-  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
+  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', report: '📊', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
   const MENU_BG = ['#0f5e56,#0c4a44', '#14598c,#0e436d', '#8a1b1b,#6a1212', '#d4851f,#b86a10', '#5a2a96,#431f73', '#2e3a85,#232c68', '#9a4410,#7a3309', '#16774b,#115c3a'];
   function menuGo(id) { state.tab = id; render(); window.scrollTo(0, 0); }
   function openDrawer() {
@@ -1928,7 +1928,7 @@ body.viewing{overflow:hidden}
         } catch (e) { save.disabled = false; msg.append(h('div', { class: 'msg err' }, errText(e))); }
       } }, 'Add teacher');
       return h('div', {}, field('Name', name), field('Mobile number (this is the login)', mob), field('Subject', subj),
-        h('h3', {}, 'What may this teacher do?'), perms, h('p', { style: 'color:var(--muted);margin:6px 0' }, 'The teacher also sees the student list of the classes below. Fees and Aadhaar are never shown to a teacher.'),
+        h('h3', {}, 'What may this teacher do?'), perms, h('p', { style: 'color:var(--muted);margin:6px 0' }, 'The teacher also sees the student list of the classes below. Aadhaar is never shown to a teacher. Fees: only if you tick "Collect fees" above, and then only for his classes.'),
         h('h3', {}, 'Which classes?'), stds, h('p', { style: 'color:var(--muted);margin:6px 0' }, 'If you tick no class, the teacher gets all classes.'), msg, save);
     }
 
@@ -2317,11 +2317,70 @@ body.viewing{overflow:hidden}
       h('div', { style: 'margin-top:14px;font-size:11px;color:#555' }, 'Checked by the answer key using AI.'));
   }
 
+  // ---- keeping the server light: scanned answer papers are deleted after checking, the marks and results stay ----
+  // paper PDFs of checked students: first clear the file name in the table (this fails safely), then delete the files
+  async function freePaperFiles(rows) {
+    for (let i = 0; i < rows.length; i += 40) {
+      const part = rows.slice(i, i + 40);
+      await SB.update('answer_sheets?id=in.(' + part.map((x) => x.id).join(',') + ')', { file_path: null });
+      await SB.removeFiles('materials', part.map((x) => x.file_path));
+    }
+  }
+  async function keepDays() { try { const r = await SB.select('settings?select=value&key=eq.paper_keep_days'); return Number(r && r[0] && r[0].value) || 0; } catch (e) { return 0; } }
+  // the Director's app deletes the papers that are older than the chosen number of days (each time the app is opened)
+  async function autoCleanup() {
+    try {
+      const d = await keepDays(); if (d <= 0) return;
+      const cut = new Date(Date.now() - d * 86400000).toISOString();
+      const rows = (await SB.select('answer_sheets?select=id,file_path&status=eq.done&file_path=not.is.null&checked_at=lt.' + encodeURIComponent(cut) + '&limit=200')) || [];
+      if (rows.length) await freePaperFiles(rows);
+    } catch (e) { /* tried again the next time */ }
+  }
+  // a PDF made of page pictures (JPEG), so that a student can keep the checked paper on his own phone
+  function jpegsToPdf(pages) {
+    const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+    const push = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, head, stream) => { offs[n] = len; push(n + ' 0 obj\n' + head + (stream ? '\nstream\n' : '\n')); if (stream) { push(stream); push('\nendstream\n'); } push('endobj\n'); };
+    push('%PDF-1.4\n');
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pages.map((_, i) => (3 + 3 * i) + ' 0 R').join(' ') + '] >>');
+    pages.forEach((pg, i) => {
+      const W = 595, H = Math.round(595 * pg.h / pg.w), c = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q';
+      obj(3 + 3 * i, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' + (5 + 3 * i) + ' 0 R >> >> /Contents ' + (4 + 3 * i) + ' 0 R >>');
+      obj(4 + 3 * i, '<< /Length ' + c.length + ' >>', c);
+      obj(5 + 3 * i, '<< /Type /XObject /Subtype /Image /Width ' + pg.w + ' /Height ' + pg.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + pg.bytes.length + ' >>', pg.bytes);
+    });
+    const n = 3 + 3 * pages.length, xr = len;
+    push('xref\n0 ' + n + '\n0000000000 65535 f \n' + offs.slice(1, n).map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + n + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF');
+    const out = new Uint8Array(len); let o = 0; parts.forEach((b) => { out.set(b, o); o += b.length; }); return out;
+  }
+  // first page of the downloaded checked paper: name, marks and question-wise marks
+  function summaryCanvas(sheet, heading) {
+    const res = sheet.result || {}, who = res.student || {}, qs = res.questions || [], W = 1200, pad = 70, pc = pct(sheet.marks, sheet.out_of);
+    const probe = document.createElement('canvas').getContext('2d'), lines = [];
+    const px = (f) => parseInt(f.match(/(\d+)px/)[1], 10);
+    const wrap = (text, font, x, color, gap) => { probe.font = font; let cur = ''; String(text || '').split(/\s+/).forEach((w) => { const t = cur ? cur + ' ' + w : w; if (probe.measureText(t).width > W - pad - x) { lines.push([cur, font, x, color, gap]); cur = w; } else cur = t; }); if (cur) lines.push([cur, font, x, color, gap]); };
+    qs.forEach((q) => {
+      lines.push(['Question ' + q.no + '    ' + q.awarded + ' / ' + q.max, 'bold 30px sans-serif', pad, q.awarded >= q.max ? '#1a7f37' : '#c0291f', 18]);
+      if (q.correct_answer) wrap('Correct answer: ' + q.correct_answer, '24px sans-serif', pad + 20, '#222', 4);
+      if (q.feedback) wrap(q.feedback, '22px sans-serif', pad + 20, '#555', 4);
+    });
+    const H = Math.max(1700, 400 + lines.reduce((a, l) => a + px(l[1]) * 1.35 + l[4], 0) + 80);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(H); const c = cv.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, W, cv.height); c.fillStyle = '#1f7a4d'; c.font = 'bold 44px sans-serif'; c.fillText('SANSKRUTI CLASSES', pad, 80);
+    c.fillStyle = '#444'; c.font = '24px sans-serif'; c.fillText('Somthane, Tal. Sinnar, Dist. Nashik  |  9623215466', pad, 118);
+    c.fillStyle = '#111'; c.font = 'bold 34px sans-serif'; c.fillText('Checked paper: ' + (heading || sheet.title || ''), pad, 190);
+    c.font = '28px sans-serif'; c.fillText([who.name, who.roll ? 'Roll no ' + who.roll : null, who.subject].filter(Boolean).join('   |   '), pad, 240);
+    c.fillStyle = '#d11a1a'; c.font = 'bold 48px sans-serif'; c.fillText('Marks: ' + Number(sheet.marks) + ' / ' + Number(sheet.out_of) + (pc != null ? '   (' + pc + '%)' : ''), pad, 305);
+    let y = 370; lines.forEach((l) => { c.font = l[1]; c.fillStyle = l[3]; c.fillText(l[0], l[2], y); y += px(l[1]) * 1.35 + l[4]; });
+    return cv;
+  }
+
   // The checked paper: the student's own pages with red pen marks, then the question-wise details
   function openSheetResult(sheet, heading) {
     const body = h('div', { class: 'viewer-body' }, h('div', { class: 'viewer-msg' }, 'Opening...'));
     const close = () => { ov.remove(); document.body.classList.remove('viewing'); };
-    const ov = h('div', { class: 'viewer' }, h('div', { class: 'viewer-top' }, h('b', {}, heading || sheet.title || 'Checked paper'), h('span', { style: 'flex:1' }), h('button', { class: 'btn gold', onclick: () => printNode(resultPrintNode(sheet, heading), false) }, 'Print result'), h('button', { class: 'btn line', id: 'viewer_close', onclick: close }, 'Close')), body);
+    const ov = h('div', { class: 'viewer' }, h('div', { class: 'viewer-top' }, h('b', {}, heading || sheet.title || 'Checked paper'), h('span', { style: 'flex:1' }), ((sheet.result || {}).mode !== 'omr' && sheet.file_path) ? h('button', { class: 'btn gold', id: 'viewer_dl', onclick: (ev) => dlPdf(ev.target) }, 'Download PDF') : null, h('button', { class: 'btn ' + (((sheet.result || {}).mode !== 'omr' && sheet.file_path) ? 'line' : 'gold'), onclick: () => printNode(resultPrintNode(sheet, heading), false) }, 'Print result'), h('button', { class: 'btn line', id: 'viewer_close', onclick: close }, 'Close')), body);
     document.body.append(ov); document.body.classList.add('viewing');
     const res = sheet.result || {}, qs = res.questions || [];
     const red = '#d11a1a';
@@ -2331,6 +2390,29 @@ body.viewing{overflow:hidden}
       if (!ok) { ctx.strokeRect(x, y, Math.max(w, 12), Math.max(hh, 10)); }
       ctx.font = 'bold ' + Math.round(Math.max(22, W / 16)) + 'px sans-serif'; ctx.textBaseline = 'middle';
       ctx.fillText(ok ? '✓' : '✗', Math.max(2, x - W / 11), y + Math.max(hh, 10) / 2);
+    };
+    // the red pen marks and the question score on page i of the student's paper
+    const paintPage = (ctx, i, W, H) => {
+      qs.forEach((q) => { const ss = q.steps || []; ss.forEach((st) => { if (st.page === i) mark(ctx, st, W, H, st.ok); });
+        const f = ss.find((st) => st.page === i); if (f) { ctx.fillStyle = red; ctx.font = 'bold ' + Math.round(Math.max(16, W / 24)) + 'px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; ctx.fillText(q.awarded + '/' + q.max, W - 8, f.y * H + 8); ctx.textAlign = 'left'; } });
+    };
+    const dlPdf = async (btn) => {
+      const old = btn.textContent; btn.disabled = true; btn.textContent = 'Making PDF...';
+      try {
+        const lib = await loadPdfLib(), blob = await SB.fileBlob('materials', sheet.file_path);
+        const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise, W = 1200, pages = [];
+        const jpg = async (cv) => new Uint8Array(await (await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.82))).arrayBuffer());
+        const sc = summaryCanvas(sheet, heading); pages.push({ w: sc.width, h: sc.height, bytes: await jpg(sc) });
+        for (let i = 1; i <= doc.numPages; i++) {
+          const page = await doc.getPage(i), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: W / vp0.width });
+          const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+          const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+          await page.render({ canvasContext: ctx, canvas: cv, viewport: vp }).promise; paintPage(ctx, i, cv.width, cv.height);
+          pages.push({ w: cv.width, h: cv.height, bytes: await jpg(cv) });
+        }
+        await saveBlob(new Blob([jpegsToPdf(pages)], { type: 'application/pdf' }), safeName('Checked_paper_' + (heading || sheet.title || '')) + '.pdf');
+      } catch (e) { alert('Could not make the PDF. ' + errText(e)); }
+      btn.disabled = false; btn.textContent = old;
     };
     const details = qs.map((q) => h('div', { class: 'card', style: 'background:#fff;color:var(--ink);user-select:text' },
       h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, 'Question ' + q.no), h('b', { style: 'color:' + (q.awarded >= q.max ? 'var(--ok)' : 'var(--bad)') }, q.awarded + ' / ' + q.max)),
@@ -2350,10 +2432,12 @@ body.viewing{overflow:hidden}
               h('tbody', {}, rows.map((q) => h('tr', { style: q.ok ? '' : 'color:#d11a1a' }, h('td', {}, q.no), h('td', {}, q.marked || '-'), h('td', {}, q.correct || '-'), h('td', {}, q.marks + '/' + q.max), h('td', {}, q.unclear ? 'not clear' : (q.note || (q.ok ? '\u2713' : '\u2717'))))))))));
           return;
         }
+        if (!sheet.file_path) { body.replaceChildren(head, h('div', { class: 'msg info' }, 'The scanned paper was removed to save space. The marks and answers are shown below.'), h('h3', { style: 'color:#fff;margin:14px 4px 6px' }, 'Question-wise marks'), ...details); return; }
         const blob = await SB.fileBlob('materials', sheet.file_path), lib = await loadPdfLib();
         const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
         const width = Math.max(240, Math.min(body.clientWidth - 16, 900)), dpr = Math.min(window.devicePixelRatio || 1, 2);
-        body.replaceChildren(head);
+        const kd = await keepDays();
+        body.replaceChildren(head, kd > 0 ? h('div', { class: 'msg info' }, 'The scanned paper is kept on the server for ' + kd + ' days after checking. Press "Download PDF" to keep your checked paper on your phone.') : null);
         for (let i = 1; i <= doc.numPages; i++) {
           const page = await doc.getPage(i), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: width / vp0.width });
           const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr); cv.style.width = Math.floor(vp.width) + 'px'; cv.style.height = Math.floor(vp.height) + 'px';
@@ -2361,8 +2445,7 @@ body.viewing{overflow:hidden}
           const ctx = cv.getContext('2d');
           await page.render({ canvasContext: ctx, canvas: cv, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
           ctx.save(); if (dpr !== 1) ctx.scale(dpr, dpr);
-          qs.forEach((q) => { const ss = q.steps || []; ss.forEach((st) => { if (st.page === i) mark(ctx, st, vp.width, vp.height, st.ok); });
-            const f = ss.find((st) => st.page === i); if (f) { ctx.fillStyle = red; ctx.font = 'bold ' + Math.round(Math.max(16, vp.width / 24)) + 'px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; ctx.fillText(q.awarded + '/' + q.max, vp.width - 8, f.y * vp.height + 8); ctx.textAlign = 'left'; } });
+          paintPage(ctx, i, vp.width, vp.height);
           ctx.restore();
         }
         body.append(h('h3', { style: 'color:#fff;margin:14px 4px 6px' }, 'Question-wise marks'), ...details);
@@ -2495,17 +2578,33 @@ body.viewing{overflow:hidden}
           return h('a', { class: 'btn line', href: 'https://wa.me/91' + n + '?text=' + encodeURIComponent(t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Send to parent');
         };
         const pend = rows.filter((s) => s.status === 'uploaded' || s.status === 'error');
+        // after the result is final: delete the students' paper PDFs (marks, results, question paper and answer key stay)
+        const freeBar = (all) => {
+          const held = all.filter((x) => x.status === 'done' && x.file_path);
+          if (!held.length) return null;
+          return h('div', { class: 'card', style: 'margin:0 0 8px' }, h('b', {}, 'Free up space'),
+            h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, 'When the result is final, delete the scanned papers of the checked students (' + held.length + ' PDF' + (held.length > 1 ? 's' : '') + '). Marks, results and the checked-paper details stay. The question paper and answer key stay too. The written pages can no longer be shown.'),
+            h('button', { class: 'btn red', onclick: async (ev) => {
+              if (!confirm('Is the result final?\n\nThe scanned papers of ' + held.length + ' checked student' + (held.length > 1 ? 's' : '') + ' will be deleted from the server. Marks and results stay. This cannot be undone.')) return;
+              ev.target.disabled = true; ev.target.textContent = 'Deleting...';
+              try {
+                await freePaperFiles(held);
+                loadList();
+              } catch (e) { ev.target.disabled = false; ev.target.textContent = 'Free up space'; bad(e); }
+            } }, 'Free up space (' + held.length + ')'));
+        };
         const go = async (s) => { try { await SB.action({ action: 'check_sheet', sheet_id: s.id }); } catch (e) { bad(e); } loadList(); };
         list.replaceChildren(h('h3', { style: 'margin:12px 0 6px' }, (source === 'check' ? 'Written papers added (' : 'Papers submitted by students (') + rows.length + ')'),
+          freeBar(rows),
           pend.length ? h('button', { class: 'btn gold', style: 'margin-bottom:8px', onclick: async () => { for (const s of pend) await go(s); } }, 'Check all waiting papers (' + pend.length + ')') : null,
           ...(rows.length ? rows.map((s) => h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, (s.students ? s.students.roll_no + '  ' + s.students.full_name : [s.ext_roll, s.ext_name || 'External student'].filter(Boolean).join('  ')) + (s.ext_subject ? '  (' + s.ext_subject + ')' : '')), sheetPill(s)),
             s.status === 'done' ? h('div', { style: 'margin:4px 0;font-weight:700' }, Number(s.marks) + ' / ' + Number(s.out_of)) : null, s.status === 'error' && s.error ? h('div', { style: 'color:var(--bad);font-size:13px;margin:4px 0' }, s.error) : null,
             h('div', { class: 'row', style: 'margin-top:6px' },
               s.status === 'done' ? h('button', { class: 'btn line', onclick: () => openSheetResult(s, ((s.students ? s.students.full_name : s.ext_name) || '') + ' - ' + (title || '')) }, 'Checked paper') : null,
               s.status === 'done' ? waBtn(s) : null,
-              h('button', { class: 'btn line', onclick: () => openViewer('Written paper', s.file_path, true) }, 'Written paper'),
-              s.status !== 'checking' ? h('button', { class: 'btn ' + (s.status === 'done' ? 'line' : 'gold'), onclick: () => go(s) }, s.status === 'done' ? 'Check again' : 'Check now') : null,
-              h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this submitted paper?')) return; try { await SB.remove('answer_sheets?id=eq.' + s.id); SB.removeFiles('materials', [s.file_path]).catch(() => {}); loadList(); } catch (e) { bad(e); } } }, 'Delete')))) : [h('div', { class: 'msg info' }, source === 'check' ? 'No written paper added yet.' : 'No student has submitted yet.')]));
+              s.file_path ? h('button', { class: 'btn line', onclick: () => openViewer('Written paper', s.file_path, true) }, 'Written paper') : h('small', { style: 'color:var(--muted);align-self:center' }, 'Paper PDF removed to save space'),
+              s.status !== 'checking' && s.file_path ? h('button', { class: 'btn ' + (s.status === 'done' ? 'line' : 'gold'), onclick: () => go(s) }, s.status === 'done' ? 'Check again' : 'Check now') : null,
+              h('button', { class: 'btn red', onclick: async () => { if (!confirm('Delete this submitted paper?')) return; try { await SB.remove('answer_sheets?id=eq.' + s.id); if (s.file_path) SB.removeFiles('materials', [s.file_path]).catch(() => {}); loadList(); } catch (e) { bad(e); } } }, 'Delete')))) : [h('div', { class: 'msg info' }, source === 'check' ? 'No written paper added yet.' : 'No student has submitted yet.')]));
         if (rows.some((s) => s.status === 'checking') && box.isConnected) timer = setTimeout(loadList, 6000);
       } catch (e) { list.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
     }
@@ -2519,11 +2618,19 @@ body.viewing{overflow:hidden}
     const box = h('div', {}); let list = []; const ctx = { mode: null, cls: null };
     const bad = (e) => h('div', { class: 'msg err' }, errText(e));
     const MODE_NAME = { theory: 'Theory paper checking', omr: 'OMR checking' };
+    // Director: after how many days the scanned papers of checked students are deleted by themselves
+    function keepCard() {
+      const sel = h('select', { id: 'pc_keep' }, [[0, 'Never (I delete them with "Free up space")'], [7, '7 days after checking'], [15, '15 days after checking'], [30, '30 days after checking'], [60, '60 days after checking']].map(([v, l]) => h('option', { value: String(v) }, l)));
+      const m = h('small', { style: 'color:var(--muted)' });
+      keepDays().then((d) => { sel.value = String(d); if (sel.value !== String(d)) sel.value = '0'; });
+      sel.addEventListener('change', async () => { try { await SB.upsert('settings', [{ key: 'paper_keep_days', value: Number(sel.value) }], 'key'); m.textContent = 'Saved. Marks and results always stay.'; } catch (e) { m.textContent = errText(e); } });
+      return h('div', { class: 'card', style: 'margin:0 0 10px' }, h('b', {}, 'Save server space'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, 'Delete the scanned papers of checked students by themselves. Students can download their checked paper before that.'), sel, m);
+    }
     function showChooser() {
       ctx.mode = null; ctx.cls = null;
       box.replaceChildren(h('div', { style: 'color:var(--muted);margin-bottom:8px' }, 'What do you want to check?'),
         h('button', { class: 'pick folder', onclick: () => showClass('theory') }, h('b', {}, '\u270D\uFE0F  Theory paper checking'), h('br'), h('span', { style: 'color:var(--muted)' }, 'Written answers: step-wise marks with red pen marks')),
-        h('button', { class: 'pick folder', onclick: () => showClass('omr') }, h('b', {}, '\u2B55  OMR checking'), h('br'), h('span', { style: 'color:var(--muted)' }, 'Bubble sheets: every question checked against the answer key')));
+        h('button', { class: 'pick folder', onclick: () => showClass('omr') }, h('b', {}, '\u2B55  OMR checking'), h('br'), h('span', { style: 'color:var(--muted)' }, 'Bubble sheets: every question checked against the answer key')), state.profile.role === 'director' ? keepCard() : null);
     }
     function showClass(mode) {
       ctx.mode = mode; ctx.cls = null;
@@ -2599,6 +2706,72 @@ body.viewing{overflow:hidden}
     showChooser();
     return h('div', {}, h('h2', {}, 'Paper Checking'), box);
   }
+  // Student report: every exam and paper score of one student, from the first to the last
+  function studentReportScreen() {
+    const out = h('div', {});
+    const clsSel = h('select', { id: 'rp_cls' }, h('option', { value: '' }, 'Select class'), ...staffStds(EXAM_STDS).map((c) => h('option', { value: c }, stdLabel(c))));
+    const stuSel = h('select', { id: 'rp_stu' }, h('option', { value: '' }, 'Select the class first'));
+    const pc1 = (a, b) => (Number(b) > 0 ? Math.round(1000 * Number(a) / Number(b)) / 10 : null);
+    clsSel.addEventListener('change', async () => {
+      out.replaceChildren(); if (!clsSel.value) return stuSel.replaceChildren(h('option', { value: '' }, 'Select the class first'));
+      stuSel.replaceChildren(h('option', { value: '' }, 'Loading...'));
+      try {
+        const r = (await SB.select('students?select=id,roll_no,full_name,standard&status=eq.active&standard=eq.' + clsSel.value + '&order=roll_no.asc')) || [];
+        stuSel.replaceChildren(h('option', { value: '' }, 'Select student'), ...r.map((s) => h('option', { value: s.id }, s.roll_no + '  ' + s.full_name)));
+        stuSel._rows = r;
+      } catch (e) { stuSel.replaceChildren(h('option', { value: '' }, 'Could not load')); out.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    });
+    stuSel.addEventListener('change', () => { const s = (stuSel._rows || []).find((x) => x.id === stuSel.value); if (s) load(s); else out.replaceChildren(); });
+    async function load(s) {
+      out.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const [mk, ps, sh] = await Promise.all([
+          SB.select('marks?select=exam_id,subject,marks,absent&student_id=eq.' + s.id),
+          SB.select('paper_scores?select=marks,absent,remark,paper_checks(title,paper_date,out_of)&student_id=eq.' + s.id),
+          SB.select('answer_sheets?select=title,marks,out_of,checked_at,created_at&status=eq.done&student_id=eq.' + s.id)]);
+        const ids = [...new Set((mk || []).map((x) => x.exam_id))];
+        let ex = [], subs = [], rks = [];
+        if (ids.length) {
+          const list = ids.join(',');
+          [ex, subs, rks] = await Promise.all([SB.select('exams?select=id,title,exam_type,chapter,exam_date&id=in.(' + list + ')'), SB.select('exam_subjects?select=exam_id,subject,out_of,pos&exam_id=in.(' + list + ')'),
+            Promise.all(ids.map((id) => SB.rpc('exam_ranks', { p_exam: id }).catch(() => null)))]);
+        }
+        const rankOf = {}; ids.forEach((id, i) => { const arr = rks[i] || [], me = arr.find((x) => x.student_id === s.id); if (me) rankOf[id] = { rank: me.rank, n: arr.length }; });
+        const exams = (ex || []).sort((a, b) => a.exam_date.localeCompare(b.exam_date)).map((e) => {
+          const sb = (subs || []).filter((x) => x.exam_id === e.id).sort((a, b) => (a.pos || 0) - (b.pos || 0) || a.subject.localeCompare(b.subject));
+          const rows = sb.map((x) => { const m = (mk || []).find((y) => y.exam_id === e.id && y.subject === x.subject); return { subject: x.subject, out_of: x.out_of, marks: m ? m.marks : null, absent: m ? m.absent : false }; });
+          const tot = rows.reduce((a, r) => a + (r.absent || r.marks == null ? 0 : Number(r.marks)), 0), oo = rows.reduce((a, r) => a + Number(r.out_of), 0);
+          return { e, rows, tot, oo, pct: pc1(tot, oo), rk: rankOf[e.id] };
+        });
+        const papers = [].concat((ps || []).filter((x) => x.paper_checks && x.remark !== 'ai').map((x) => ({ title: x.paper_checks.title, day: x.paper_checks.paper_date, marks: x.marks, out_of: x.paper_checks.out_of, absent: x.absent })),
+          (sh || []).map((x) => ({ title: x.title || 'Paper', day: (x.checked_at || x.created_at || '').slice(0, 10), marks: x.marks, out_of: x.out_of, absent: false }))).sort((a, b) => (a.day || '').localeCompare(b.day || ''));
+        const pcts = exams.map((x) => x.pct).filter((v) => v != null), avg = pcts.length ? Math.round(10 * pcts.reduce((a, b) => a + b, 0) / pcts.length) / 10 : null;
+        const th = (t) => h('th', { style: 'text-align:left;border-bottom:1px solid #bbb;padding:3px 6px' }, t), td = (t, st) => h('td', { style: 'padding:3px 6px;' + (st || '') }, t);
+        const report = h('div', { style: 'padding:10px 12px;font-family:Arial,sans-serif;color:#111;background:#fff' },
+          h('div', { style: 'text-align:center;border-bottom:3px solid #1f7a4d;padding-bottom:6px;margin-bottom:10px' }, h('div', { style: 'font-size:20px;font-weight:700;color:#1f7a4d' }, 'SANSKRUTI CLASSES'), h('div', { style: 'font-size:12px' }, 'Somthane, Tal. Sinnar, Dist. Nashik  |  9623215466')),
+          h('div', { style: 'font-size:17px;font-weight:700' }, 'Student report: ' + s.full_name), h('div', { style: 'margin:2px 0 8px' }, stdLabel(s.standard) + '   |   Roll no ' + s.roll_no),
+          h('div', { style: 'margin-bottom:10px' }, exams.length + ' exam' + (exams.length === 1 ? '' : 's') + (avg != null ? '   |   Average ' + avg + '%' : '') + (papers.length ? '   |   ' + papers.length + ' paper test' + (papers.length === 1 ? '' : 's') : '')),
+          ...(exams.length ? exams.map((x) => h('div', { style: 'margin:0 0 10px;page-break-inside:avoid' },
+            h('div', { style: 'font-weight:700' }, x.e.title + '  (' + x.e.exam_type + (x.e.chapter ? ', ' + x.e.chapter : '') + ', ' + fmtDay(x.e.exam_date) + ')'),
+            h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px' }, h('tr', {}, th('Subject'), th('Marks')), ...x.rows.map((r) => h('tr', {}, td(r.subject), td(r.absent ? 'AB' : (r.marks == null ? '-' : nz(r.marks)) + ' / ' + nz(r.out_of))))),
+            h('div', { style: 'font-weight:700;margin-top:2px' }, 'Total ' + nz(x.tot) + ' / ' + nz(x.oo) + (x.pct != null ? '   (' + x.pct + '%)' : '') + (x.rk ? '   Rank ' + x.rk.rank + ' of ' + x.rk.n : '')))) : [h('div', { style: 'color:#666;margin-bottom:10px' }, 'No exam marks yet.')]),
+          papers.length ? h('div', { style: 'margin-top:4px;page-break-inside:avoid' }, h('div', { style: 'font-weight:700' }, 'Paper tests'),
+            h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px' }, h('tr', {}, th('Paper'), th('Date'), th('Marks')), ...papers.map((r) => h('tr', {}, td(r.title), td(r.day ? fmtDay(r.day) : ''), td(r.absent ? 'AB' : nz(r.marks) + ' / ' + nz(r.out_of)))))) : null);
+        const wa = h('span', {});
+        out.replaceChildren(h('div', { class: 'row', style: 'margin:10px 0' }, h('button', { class: 'btn gold', id: 'rp_print', onclick: () => printNode(report, false) }, 'Print or save as PDF'), wa), h('div', { class: 'scroll', style: 'background:#fff;border-radius:8px' }, report));
+        // WhatsApp message to the parent (only staff who may see the numbers get a row back)
+        try {
+          const c = ((await SB.select('student_contacts?select=mobile,parent_mobile,parent_name&student_id=eq.' + s.id)) || [])[0], num = c && (c.parent_mobile || c.mobile);
+          if (num && exams.length) {
+            const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', ' + s.full_name + ' (' + stdLabel(s.standard) + ') यांचा आतापर्यंतचा निकाल:\n' + exams.map((x) => x.e.title + ' (' + fmtDay(x.e.exam_date) + '): ' + nz(x.tot) + '/' + nz(x.oo) + (x.pct != null ? ' (' + x.pct + '%)' : '')).join('\n') + (avg != null ? '\nसरासरी: ' + avg + '%' : '') + '\n- संस्कृती क्लासेस, सोमठाणे';
+            wa.append(h('a', { class: 'btn line', id: 'rp_wa', href: 'https://wa.me/91' + num + '?text=' + encodeURIComponent(t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Send to parent'));
+          }
+        } catch (e) { /* no right to see numbers */ }
+      } catch (e) { out.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    return h('div', {}, h('h2', {}, 'Student report'), h('p', { style: 'color:var(--muted);margin:0 0 8px' }, 'All exam marks and paper scores of one student, from the first exam to the last.'), h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:6px' }, clsSel, stuSel), out);
+  }
+
   function paperScoreScreen() {
     const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
     (async () => {
@@ -2652,6 +2825,7 @@ body.viewing{overflow:hidden}
   }
   function homeScreen() {
     const p = state.profile, name = p.full_name;
+    if (p.role === 'director' && !state.cleaned) { state.cleaned = true; autoCleanup(); }
     return h('div', {}, h('div', { class: 'card' }, h('h2', { style: 'margin:0 0 4px' }, 'Welcome, ' + name), h('p', { style: 'margin:0;color:var(--muted)' }, p.role === 'director' ? 'Director' : p.role === 'teacher' ? 'Teacher' : 'Student')),
       p.role === 'director' ? directorSummary() : '',
       h('div', { class: 'card' }, h('h3', {}, 'Batch timings'), h('p', { style: 'margin:0' }, 'Std 5 to 10: Evening 4:00 PM to 7:00 PM'), h('p', { style: 'margin:4px 0 0' }, 'MS-CIT: Morning 7:00 AM to 7:00 PM')),
@@ -2753,12 +2927,12 @@ body.viewing{overflow:hidden}
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null, canFees ? ['fees', 'Fees'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], state.myStd === 'MSCIT' ? null : ['results', 'Results']].filter(Boolean);
     const hasMat = state.teacher && (state.teacher.perms || []).includes('material');
-    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['pcheck', 'Paper Checking']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
+    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['report', 'Student report'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['report', 'Student report'], ['pcheck', 'Paper Checking']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
       : [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']].filter(([id]) => !(state.myStd === 'MSCIT' && ['results', 'mission', 'pscore'].includes(id)));
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, videos: videosScreen, pscore: paperScoreScreen };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, report: studentReportScreen, videos: videosScreen, pscore: paperScoreScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
