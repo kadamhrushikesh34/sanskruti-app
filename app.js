@@ -2368,7 +2368,7 @@ body.viewing{overflow:hidden}
     const H = Math.max(1700, 400 + lines.reduce((a, l) => a + px(l[1]) * 1.35 + l[4], 0) + 80);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = Math.round(H); const c = cv.getContext('2d');
     c.fillStyle = '#fff'; c.fillRect(0, 0, W, cv.height); c.fillStyle = '#1f7a4d'; c.font = 'bold 44px sans-serif'; c.fillText('SANSKRUTI CLASSES', pad, 80);
-    c.fillStyle = '#444'; c.font = '24px sans-serif'; c.fillText('Somthane, Tal. Sinnar, Dist. Nashik  |  9623215466', pad, 118);
+    c.fillStyle = '#444'; c.font = '24px sans-serif'; c.fillText('At Post Somthane, Tal. Sinnar, Dist. Nashik - 422103   |   Director Rushi Kadam: 9623215466 / 9579401530', pad, 118);
     c.fillStyle = '#111'; c.font = 'bold 34px sans-serif'; c.fillText('Checked paper: ' + (heading || sheet.title || ''), pad, 190);
     c.font = '28px sans-serif'; c.fillText([who.name, who.roll ? 'Roll no ' + who.roll : null, who.subject].filter(Boolean).join('   |   '), pad, 240);
     c.fillStyle = '#d11a1a'; c.font = 'bold 48px sans-serif'; c.fillText('Marks: ' + Number(sheet.marks) + ' / ' + Number(sheet.out_of) + (pc != null ? '   (' + pc + '%)' : ''), pad, 305);
@@ -2748,7 +2748,7 @@ body.viewing{overflow:hidden}
         const pcts = exams.map((x) => x.pct).filter((v) => v != null), avg = pcts.length ? Math.round(10 * pcts.reduce((a, b) => a + b, 0) / pcts.length) / 10 : null;
         const th = (t) => h('th', { style: 'text-align:left;border-bottom:1px solid #bbb;padding:3px 6px' }, t), td = (t, st) => h('td', { style: 'padding:3px 6px;' + (st || '') }, t);
         const report = h('div', { style: 'padding:10px 12px;font-family:Arial,sans-serif;color:#111;background:#fff' },
-          h('div', { style: 'text-align:center;border-bottom:3px solid #1f7a4d;padding-bottom:6px;margin-bottom:10px' }, h('div', { style: 'font-size:20px;font-weight:700;color:#1f7a4d' }, 'SANSKRUTI CLASSES'), h('div', { style: 'font-size:12px' }, 'Somthane, Tal. Sinnar, Dist. Nashik  |  9623215466')),
+          h('div', { style: 'text-align:center;border-bottom:3px solid #1f7a4d;padding-bottom:8px;margin-bottom:10px' }, h('img', { src: 'logo.png', alt: '', style: 'width:64px;height:64px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 4px' }), h('div', { style: 'font-size:20px;font-weight:700;color:#1f7a4d' }, 'SANSKRUTI CLASSES'), h('div', { style: 'font-size:12px' }, 'At Post Somthane, Tal. Sinnar, Dist. Nashik - 422103'), h('div', { style: 'font-size:12px;font-weight:700' }, 'Director Rushi Kadam: 9623215466 / 9579401530')),
           h('div', { style: 'font-size:17px;font-weight:700' }, 'Student report: ' + s.full_name), h('div', { style: 'margin:2px 0 8px' }, stdLabel(s.standard) + '   |   Roll no ' + s.roll_no),
           h('div', { style: 'margin-bottom:10px' }, exams.length + ' exam' + (exams.length === 1 ? '' : 's') + (avg != null ? '   |   Average ' + avg + '%' : '') + (papers.length ? '   |   ' + papers.length + ' paper test' + (papers.length === 1 ? '' : 's') : '')),
           ...(exams.length ? exams.map((x) => h('div', { style: 'margin:0 0 10px;page-break-inside:avoid' },
