@@ -128,7 +128,7 @@ body.viewing{overflow:hidden}
   const state = { profile: null, teacher: null, tab: 'home', loginTab: 'student' };
 
   // ---- shell ----
-  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', report: '📊', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
+  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', report: '📊', homework: '📚', timetable: '🗓️', lowatt: '⚠️', backup: '💾', progress: '📈', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
   const MENU_BG = ['#2c3c8a,#1f2a5c', '#0f6a7a,#0b4b57', '#d9a74e,#b27d22', '#8a3b52,#5f2538', '#3a4fa3,#27357a', '#1b7a5a,#115c3a', '#a0561f,#7a3d12', '#5b3a8c,#40276b'];
   function menuGo(id) { state.tab = id; render(); window.scrollTo(0, 0); }
   function openDrawer() {
@@ -619,12 +619,12 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
   function feesScreen() {
     const isDir = state.profile.role === 'director';
     const bar = h('div', { class: 'row', style: 'margin-bottom:10px' }), body = h('div', {});
-    const tabs = isDir ? [['collect', 'Collect fee'], ['approve', 'Approvals'], ['pending', 'Pending fees'], ['paid', 'Payments']] : [['collect', 'Collect fee'], ['mine', 'My entries']];
+    const tabs = isDir ? [['collect', 'Collect fee'], ['approve', 'Approvals'], ['pending', 'Pending fees'], ['remind', 'Reminders'], ['plan', 'Instalments'], ['paid', 'Payments']] : [['collect', 'Collect fee'], ['mine', 'My entries']];
     let waiting = null;
     const show = (t) => {
       state.feeTab = tabs.some(([id]) => id === t) ? t : 'collect'; t = state.feeTab;
       bar.replaceChildren(...tabs.map(([id, l]) => h('button', { class: 'btn ' + (t === id ? '' : 'line'), onclick: () => show(id) }, l + (id === 'approve' && waiting ? ' (' + waiting + ')' : ''))));
-      body.replaceChildren(({ collect: () => collectFee(!isDir), approve: () => approvalsFees(() => { waiting = null; loadCount(); }), pending: pendingFees, paid: paymentsReport, mine: myEntriesFees }[t])());
+      body.replaceChildren(({ collect: () => collectFee(!isDir), approve: () => approvalsFees(() => { waiting = null; loadCount(); }), pending: pendingFees, remind: dueRemindersFees, plan: instalmentsFees, paid: paymentsReport, mine: myEntriesFees }[t])());
     };
     function loadCount() { if (!isDir) return show(state.feeTab || 'collect'); SB.select('payments?select=id&status=eq.pending').then((r) => { waiting = (r || []).length; bar.replaceChildren(...tabs.map(([id, l]) => h('button', { class: 'btn ' + ((state.feeTab || 'collect') === id ? '' : 'line'), onclick: () => show(id) }, l + (id === 'approve' && waiting ? ' (' + waiting + ')' : '')))); }, () => {}); }
     setTimeout(() => { show(state.feeTab || 'collect'); loadCount(); }, 0);
@@ -809,7 +809,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
   // Student: own fee and receipts
   function myFeesScreen() {
     const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
-    Promise.all([SB.select('students?select=id,full_name,standard,roll_no'), SB.select('fee_totals?select=total_fee'), SB.select('payments?select=*&order=created_at.asc')]).then(([ss, fs, ps]) => {
+    Promise.all([SB.select('students?select=id,full_name,standard,roll_no'), SB.select('fee_totals?select=total_fee'), SB.select('payments?select=*&order=created_at.asc'), SB.select('fee_installments?select=due_date,amount&order=due_date.asc').catch(() => [])]).then(([ss, fs, ps, inst]) => {
       const s = ss && ss[0], total = fs && fs[0] ? Number(fs[0].total_fee) : 0, pays = ps || [];
       if (!s) return box.replaceChildren(h('div', { class: 'msg info' }, 'No fee details yet.'));
       const paid = pays.reduce((a, x) => a + Number(x.amount), 0), pend = Math.max(total - paid, 0);
@@ -822,6 +822,8 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
             h('td', {}, h('button', { class: 'btn line', onclick: () => openReceipt(receiptInfo(s, pays, p, total), false) }, 'Download'))))))) : h('p', { style: 'margin:0;color:var(--muted)' }, 'No payment yet.')));
       detail.append(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, 'Pending fee: ', h('b', { style: 'color:' + (pend > 0 ? 'var(--bad)' : 'var(--ok)') }, rs(pend)))));
       box.children[0].append(detail);
+      if ((inst || []).length) { let run = 0; const today = todayIso(); box.append(h('div', { class: 'card' }, h('h3', {}, 'Fee instalments'), h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Last date', 'Amount', 'Status'].map((x) => h('th', {}, x)))),
+        h('tbody', {}, inst.map((i) => { run += Number(i.amount); const done = run <= paid + 0.5, late = !done && i.due_date < today; return h('tr', {}, h('td', {}, fmtDay(i.due_date)), h('td', {}, money(i.amount)), h('td', { style: 'font-weight:700;color:' + (done ? 'var(--ok)' : late ? 'var(--bad)' : 'var(--muted)') }, done ? 'Paid' : late ? 'Late' : 'Coming')); })))))); }
     }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
     return h('div', {}, h('h2', {}, 'My fees'), box);
   }
@@ -1920,7 +1922,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
   }
 
   // ---- Teachers: only the Director adds teachers and decides what each one may do ----
-  const T_PERMS = [['attendance', 'Take attendance'], ['marks', 'Enter marks and see results'], ['messages', 'See parent mobile numbers and send messages'], ['fees', 'Collect fees (the receipt is made only after the Director approves)'], ['material', 'Study material and Test Series']];
+  const T_PERMS = [['attendance', 'Take attendance'], ['marks', 'Enter marks and see results'], ['messages', 'See parent mobile numbers and send messages'], ['fees', 'Collect fees (the receipt is made only after the Director approves)'], ['material', 'Study material and Test Series, recorded videos and homework']];
   function teachersScreen() {
     const body = h('div', {});
     let tab = 'list', notice = null, editing = null, resetting = null;
@@ -2736,12 +2738,225 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     showChooser();
     return h('div', {}, h('h2', {}, 'Paper Checking'), box);
   }
-  // Student report: every exam and paper score of one student, from the first to the last
+  // ---- helpers shared by the new screens ----
+  // read every row of a list (the server gives at most 1000 rows at a time)
+  async function pagedSelect(url) {
+    const all = []; let off = 0;
+    for (;;) {
+      const pg = (await SB.select(url + (url.includes('?') ? '&' : '?') + 'limit=1000&offset=' + off)) || [];
+      all.push(...pg); if (pg.length < 1000) break; off += 1000;
+    }
+    return all;
+  }
+  const MR_MONTHS = ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'];
+  const DAY_NAMES = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
+  const clsMr2 = (s) => (s === 'MSCIT' ? 'MS-CIT' : 'इयत्ता ' + s);
+  const fmtTime = (t) => { if (!t) return ''; const [hh, mm] = t.split(':').map(Number); return ((hh % 12) || 12) + ':' + String(mm).padStart(2, '0') + ' ' + (hh < 12 ? 'AM' : 'PM'); };
+  const addMonths = (isoDay, k) => { const [y, m, d] = isoDay.split('-').map(Number), t = new Date(y, m - 1 + k, 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); return iso(new Date(t.getFullYear(), t.getMonth(), Math.min(d, last))); };
+  const waLink = (num, text) => 'https://wa.me/91' + num + '?text=' + encodeURIComponent(text);
+  const SIGN_OFF = '\n- संस्कृती क्लासेस, सोमठाणे 9623215466';
+
+  // ---- backup of all data: one ZIP file with a CSV (Excel) file for every table ----
+  function crc32(b) {
+    let t = crc32.t;
+    if (!t) { t = crc32.t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
+    let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = t[(c ^ b[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function makeZip(files) {
+    const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+    const d = new Date(), dt = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dd = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    files.forEach((f) => {
+      const nm = enc.encode(f.name), data = f.bytes, crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(10, dt, true); lh.setUint16(12, dd, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+      parts.push(new Uint8Array(lh.buffer), nm, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(12, dt, true); ch.setUint16(14, dd, true);
+      ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+      cen.push(new Uint8Array(ch.buffer), nm);
+      off += 30 + nm.length + data.length;
+    });
+    const csize = cen.reduce((a, x) => a + x.length, 0), end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csize, true); end.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], { type: 'application/zip' });
+  }
+  function csvText(rows) {
+    const cols = [], seen = new Set();
+    rows.forEach((r) => Object.keys(r).forEach((k) => { if (!seen.has(k)) { seen.add(k); cols.push(k); } }));
+    const q = (v) => { if (v == null) return ''; if (typeof v === 'object') v = JSON.stringify(v); v = String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    return '﻿' + [cols.map(q).join(',')].concat(rows.map((r) => cols.map((c) => q(r[c])).join(','))).join('\r\n');
+  }
+  const BACKUP_TABLES = [['students', 'students?select=*&order=academic_year,standard,roll_no'], ['student_contacts', 'student_contacts?select=*&order=student_id'], ['fee_totals', 'fee_totals?select=*&order=student_id'],
+    ['payments', 'payments?select=*&order=created_at,id'], ['fee_installments', 'fee_installments?select=*&order=due_date,id'], ['attendance', 'attendance?select=*&order=day,student_id'], ['holidays', 'holidays?select=*&order=day'],
+    ['exams', 'exams?select=*&order=exam_date,id'], ['exam_subjects', 'exam_subjects?select=*&order=exam_id,subject'], ['marks', 'marks?select=*&order=exam_id,student_id,subject'],
+    ['paper_checks', 'paper_checks?select=*'], ['paper_scores', 'paper_scores?select=*'], ['answer_sheets', 'answer_sheets?select=*'], ['notices', 'notices?select=*&order=created_at,id'],
+    ['homework', 'homework?select=*&order=created_at,id'], ['timetable', 'timetable?select=*&order=day,start_time'], ['recorded_videos', 'recorded_videos?select=*&order=created_at,id'],
+    ['teachers', 'teachers?select=*'], ['staff_logins', 'profiles?select=id,full_name,role,active'], ['settings', 'settings?select=*']];
+  function daysSince(isoStr) { return Math.floor((Date.now() - new Date(isoStr).getTime()) / 86400000); }
+  async function lastBackup() { try { const r = await SB.select('settings?select=value&key=eq.last_backup'); return (r && r[0] && r[0].value) || null; } catch (e) { return null; } }
+
+  function backupScreen() {
+    const info = h('div', { class: 'card' }), logBox = h('div', {}), btn = h('button', { class: 'btn gold', id: 'bk_go' }, 'Download backup now');
+    const showLast = async () => {
+      const lb = await lastBackup(), d = lb ? daysSince(lb) : null;
+      info.replaceChildren(h('h3', {}, 'Backup of all data'), h('p', { style: 'margin:0 0 8px' }, 'One ZIP file with an Excel (CSV) sheet for every table: students, contacts, fees, instalments, attendance, exams and marks, notices, homework and more.'),
+        h('div', { class: 'msg ' + (d == null || d > 7 ? 'err' : 'ok'), id: 'bk_last' }, lb ? 'Last backup: ' + fmtDay(String(lb).slice(0, 10)) + (d === 0 ? ' (today)' : ' (' + d + ' days ago)') + (d > 7 ? '. A new backup is due.' : '') : 'No backup has been taken yet. Please take one now.'),
+        h('p', { style: 'margin:8px 0;color:var(--muted);font-size:13px' }, 'Take a backup once every week and keep the file safe (for example in your Google Drive or an email to yourself). It contains private student details, so do not share it. Aadhaar numbers, uploaded files and videos are not in this backup.'), btn, logBox);
+    };
+    btn.onclick = async () => {
+      btn.disabled = true; const enc = new TextEncoder(), files = [], notes = [], bad = [];
+      try {
+        for (const [name, url] of BACKUP_TABLES) {
+          logBox.replaceChildren(h('div', { class: 'msg info' }, 'Reading ' + name + '...'));
+          try { let rows = await pagedSelect(url); if (name === 'answer_sheets') rows = rows.map((r) => { const c = Object.assign({}, r); delete c.result; return c; }); files.push({ name: name + '.csv', bytes: enc.encode(csvText(rows)) }); notes.push(name + ': ' + rows.length + ' rows'); }
+          catch (e) { bad.push(name + ': ' + errText(e)); }
+        }
+        files.unshift({ name: 'README.txt', bytes: enc.encode('Sanskruti Classes, Somthane. Backup taken on ' + fmtDay(todayIso()) + '\r\n\r\n' + notes.join('\r\n') + (bad.length ? '\r\n\r\nNOT SAVED (problem):\r\n' + bad.join('\r\n') : '') + '\r\n\r\nThis file has private student details. Keep it safe.\r\nOpen the .csv files with Excel or Google Sheets.\r\n') });
+        await saveBlob(makeZip(files), 'Sanskruti_backup_' + todayIso() + '.zip');
+        if (!bad.length) await SB.upsert('settings', [{ key: 'last_backup', value: new Date().toISOString() }], 'key');
+        await showLast(); btn.disabled = false;
+        logBox.replaceChildren(h('div', { class: 'msg ' + (bad.length ? 'err' : 'ok'), id: 'bk_done' }, bad.length ? 'The backup file was made but these tables could not be read: ' + bad.join('; ') : 'Backup file downloaded (' + (files.length - 1) + ' sheets). Please keep it safe.'));
+      } catch (e) { btn.disabled = false; logBox.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    };
+    showLast();
+    return h('div', {}, h('h2', {}, 'Backup'), info);
+  }
+
+  // ---- fee instalments and reminders ----
+  // who owes money now: the instalments that fall due up to "lead" days from today, minus what was paid or is waiting for approval
+  function dueList(fs, insts, lead) {
+    const lim = iso(new Date(Date.now() + (lead || 0) * 86400000)), today = todayIso(), by = {};
+    (insts || []).forEach((i) => { (by[i.student_id] = by[i.student_id] || []).push(i); });
+    const out = [];
+    (fs || []).forEach((r) => {
+      const list = (by[r.student_id] || []).sort((a, b) => a.due_date.localeCompare(b.due_date));
+      if (!list.length) return;
+      const dueSum = list.filter((i) => i.due_date <= lim).reduce((a, i) => a + Number(i.amount), 0), covered = Number(r.paid || 0) + Number(r.awaiting || 0), owed = Math.max(0, Math.round((dueSum - covered) * 100) / 100);
+      if (owed <= 0) return;
+      let run = 0, next = null; for (const i of list) { run += Number(i.amount); if (run > covered) { next = i; break; } }
+      out.push({ r, owed, next, overdue: next ? next.due_date < today : false });
+    });
+    return out.sort((a, b) => (b.overdue - a.overdue) || (a.next ? a.next.due_date : '').localeCompare(b.next ? b.next.due_date : ''));
+  }
+
+  function instalmentsFees() {
+    const cls = h('select', { id: 'in_cls' }, h('option', { value: '' }, 'Select class'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+    const box = h('div', {}), msg = h('div', {});
+    let rows = [], insts = [], editing = null;
+    const num = h('input', { id: 'in_n', type: 'number', min: '1', max: '12', value: '3' }), first = h('input', { id: 'in_first', type: 'date', value: todayIso() }), gap = h('input', { id: 'in_gap', type: 'number', min: '1', max: '12', value: '1' });
+    const of = (id) => insts.filter((i) => i.student_id === id).sort((a, b) => a.due_date.localeCompare(b.due_date));
+    async function load() {
+      if (!cls.value) return box.replaceChildren(h('div', { class: 'msg info' }, 'Select a class to set the fee instalments.'));
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        rows = (await SB.select('fee_summary?select=student_id,roll_no,full_name,standard,total_fee,paid&status=eq.active&standard=eq.' + cls.value + '&order=roll_no.asc')) || [];
+        const ids = rows.map((r) => r.student_id); insts = ids.length ? (await pagedSelect('fee_installments?select=*&student_id=in.(' + ids.join(',') + ')')) : [];
+        draw();
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    async function makePlan() {
+      const n = Math.max(1, Math.min(12, parseInt(num.value, 10) || 0)), g = Math.max(1, Math.min(12, parseInt(gap.value, 10) || 1));
+      if (!first.value) return msg.replaceChildren(h('div', { class: 'msg err' }, 'Please choose the first due date.'));
+      const todo = rows.filter((r) => Number(r.total_fee) > 0 && !of(r.student_id).length);
+      if (!todo.length) return msg.replaceChildren(h('div', { class: 'msg info' }, 'Every student with a total fee already has a plan.'));
+      if (!confirm('Make ' + n + ' instalments for ' + todo.length + ' students of ' + stdLabel(cls.value) + '? Students who already have a plan are not changed.')) return;
+      const out = [];
+      todo.forEach((r) => { const t = Math.round(Number(r.total_fee)), per = Math.floor(t / n); for (let k = 0; k < n; k++) out.push({ student_id: r.student_id, due_date: addMonths(first.value, k * g), amount: k === n - 1 ? t - per * (n - 1) : per }); });
+      try { await SB.insert('fee_installments', out.filter((x) => x.amount > 0)); msg.replaceChildren(h('div', { class: 'msg ok' }, 'Plan made for ' + todo.length + ' students.')); await load(); } catch (e) { msg.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    function editor(r) {
+      const list = of(r.student_id), d = h('input', { id: 'ie_date', type: 'date', value: todayIso() }), a = h('input', { id: 'ie_amt', type: 'number', min: '1', step: '1', placeholder: 'Amount' }), m2 = h('div', {});
+      const sum = list.reduce((x, i) => x + Number(i.amount), 0);
+      return h('div', { class: 'card', id: 'ie_card' }, h('h3', {}, r.roll_no + '  ' + r.full_name), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'Total fee ' + rs(r.total_fee) + '. Planned ' + rs(sum) + (Math.round(sum) !== Math.round(Number(r.total_fee)) ? ' (does not match the total fee)' : '') + '.'),
+        list.length ? h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('tbody', {}, list.map((i) => h('tr', {}, h('td', {}, fmtDay(i.due_date)), h('td', {}, money(i.amount)), h('td', {}, h('button', { class: 'btn red', onclick: async () => { try { await SB.remove('fee_installments?id=eq.' + i.id); await load(); editing = r.student_id; draw(); } catch (e) { m2.replaceChildren(h('div', { class: 'msg err' }, errText(e))); } } }, 'Delete'))))))) : h('p', { style: 'margin:0;color:var(--muted)' }, 'No instalments yet.'),
+        h('div', { class: 'row', style: 'margin-top:10px' }, d, a, h('button', { class: 'btn', id: 'ie_add', onclick: async () => { const v = Number(a.value); if (!d.value || !(v > 0)) return m2.replaceChildren(h('div', { class: 'msg err' }, 'Choose the date and type the amount.')); try { await SB.insert('fee_installments', [{ student_id: r.student_id, due_date: d.value, amount: v }]); await load(); editing = r.student_id; draw(); } catch (e) { m2.replaceChildren(h('div', { class: 'msg err' }, errText(e))); } } }, 'Add')),
+        m2, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn line', onclick: () => { editing = null; draw(); } }, 'Close')));
+    }
+    function draw() {
+      const planned = rows.filter((r) => of(r.student_id).length).length, noTotal = rows.filter((r) => !(Number(r.total_fee) > 0)).length;
+      const ed = editing && rows.find((r) => r.student_id === editing);
+      box.replaceChildren(
+        h('div', { class: 'card' }, h('h3', {}, 'Make a plan for the whole class'), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'The total fee is split into equal instalments. ' + planned + ' of ' + rows.length + ' students have a plan' + (noTotal ? '; ' + noTotal + ' have no total fee yet' : '') + '.'),
+          h('div', { class: 'grid' }, field('Number of instalments', num), field('First due date', first), field('Every (months)', gap)), h('button', { class: 'btn gold', id: 'in_make', onclick: makePlan }, 'Make plan for students without a plan')),
+        msg, ed ? editor(ed) : null,
+        h('div', { class: 'card' }, h('h3', {}, 'Students'), h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Roll', 'Name', 'Total fee', 'Instalments', ''].map((x) => h('th', {}, x)))),
+          h('tbody', {}, rows.map((r) => { const l = of(r.student_id); return h('tr', {}, h('td', {}, r.roll_no), h('td', {}, r.full_name), h('td', {}, money(r.total_fee)), h('td', {}, l.length ? l.length + ' (' + l.map((i) => fmtDay(i.due_date).slice(0, 5) + ': ' + Number(i.amount)).join(', ') + ')' : '-'),
+            h('td', {}, h('button', { class: 'btn line', onclick: () => { editing = r.student_id; draw(); window.scrollTo(0, 0); } }, 'Edit'))); }))))));
+    }
+    cls.addEventListener('change', () => { editing = null; msg.replaceChildren(); load(); });
+    load();
+    return h('div', {}, h('div', { style: 'max-width:260px;margin-bottom:10px' }, cls), box);
+  }
+
+  // Director: who has an instalment due. Each row opens WhatsApp with a ready Marathi message.
+  function dueRemindersFees() {
+    const cls = h('select', { id: 'dr_cls' }, h('option', { value: '' }, 'All classes'), STDS.map((s) => h('option', { value: s }, stdLabel(s))));
+    const lead = h('select', { id: 'dr_lead' }, [[0, 'Due today or earlier'], [3, 'Due in the next 3 days'], [7, 'Due in the next 7 days']].map(([v, l]) => h('option', { value: String(v) }, l)));
+    lead.value = '3';
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    let fs = [], insts = [], contacts = {};
+    function draw() {
+      let list = dueList(fs, insts, Number(lead.value)); if (cls.value) list = list.filter((x) => x.r.standard === cls.value);
+      const total = list.reduce((a, x) => a + x.owed, 0), over = list.filter((x) => x.overdue).length;
+      if (!insts.length) return box.replaceChildren(h('div', { class: 'msg info' }, 'No instalment plan is set yet. Open the "Instalments" tab and make a plan for a class first.'));
+      const wa = (x) => { const c = contacts[x.r.student_id] || {}, n = c.parent_mobile || c.mobile; if (!n) return h('small', { style: 'color:var(--muted)' }, 'no mobile'); const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', ' + x.r.full_name + ' (' + clsMr2(x.r.standard) + ') ची फी ' + rs(x.owed) + ' भरायची आहे' + (x.next ? ' (हप्त्याची तारीख: ' + fmtDay(x.next.due_date) + ')' : '') + '. कृपया लवकर भरावी.' + SIGN_OFF; return h('a', { class: 'btn line', href: waLink(n, t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'WhatsApp'); };
+      box.replaceChildren(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, list.length ? h('span', {}, h('b', {}, list.length + ' students'), ' have an instalment to pay. Total ', h('b', {}, rs(total)), over ? '. ' + over + ' are late.' : '.') : 'Nobody has an instalment due. 🎉'),
+        list.length ? h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn line', onclick: () => downloadCsv('fee-reminders.csv', ['Class', 'Roll', 'Name', 'Amount due', 'Next due date'], list.map((x) => [stdLabel(x.r.standard), x.r.roll_no, x.r.full_name, x.owed, x.next ? x.next.due_date : ''])) }, 'Download Excel (CSV)')) : null,
+        list.length ? h('div', { class: 'scroll', style: 'margin-top:10px' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Class', 'Student', 'Amount due', 'Next date', ''].map((x) => h('th', {}, x)))),
+          h('tbody', {}, list.map((x) => h('tr', {}, h('td', {}, stdLabel(x.r.standard)), h('td', {}, x.r.roll_no + '  ' + x.r.full_name), h('td', {}, h('b', {}, money(x.owed))), h('td', { style: x.overdue ? 'color:var(--bad);font-weight:700' : '' }, x.next ? fmtDay(x.next.due_date) + (x.overdue ? ' (late)' : '') : '-'), h('td', {}, wa(x))))))) : null));
+    }
+    cls.addEventListener('change', draw); lead.addEventListener('change', draw);
+    Promise.all([SB.select('fee_summary?select=student_id,roll_no,full_name,standard,paid,awaiting&status=eq.active'), pagedSelect('fee_installments?select=student_id,due_date,amount'), SB.select('student_contacts?select=student_id,mobile,parent_mobile,parent_name').catch(() => [])])
+      .then(([a, b, c]) => { fs = a || []; insts = b || []; (c || []).forEach((x) => { contacts[x.student_id] = x; }); draw(); }, (e) => box.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
+    return h('div', {}, h('div', { class: 'row', style: 'gap:8px;margin-bottom:10px' }, cls, lead), h('p', { style: 'margin:0 0 8px;color:var(--muted);font-size:13px' }, 'The list is made from the instalments and the money already received (including entries waiting for your approval). Each WhatsApp button opens a ready message; you press Send.'), box);
+  }
+
+  // ---- progress report: marks, rank and attendance of one student, from the first exam to the last ----
+  const ratio1 = (a, b) => (Number(b) > 0 ? Math.round(1000 * Number(a) / Number(b)) / 10 : null);
+  function attSummary(rows) {
+    const P = rows.filter((x) => x.status === 'P').length, A = rows.filter((x) => x.status === 'A').length, by = {};
+    rows.forEach((x) => { const k = String(x.day).slice(0, 7); by[k] = by[k] || { P: 0, A: 0 }; by[k][x.status === 'P' ? 'P' : 'A']++; });
+    return { P, A, pct: ratio1(P, P + A), months: Object.keys(by).sort().map((k) => ({ key: k, label: MONTHS[Number(k.slice(5)) - 1] + ' ' + k.slice(0, 4), P: by[k].P, A: by[k].A, pct: ratio1(by[k].P, by[k].P + by[k].A) })) };
+  }
+  // d = { name, std, roll, exams: [{e:{title,exam_type,chapter,exam_date}, rows:[{subject,marks,out_of,absent}], tot, oo, pct, rk:{rank,n}}], papers: [{title,day,marks,out_of,absent}], att: attSummary() }
+  function progressNode(d) {
+    const th = (t) => h('th', { style: 'text-align:left;border-bottom:1px solid #bbb;padding:3px 6px' }, t), td = (t, st) => h('td', { style: 'padding:3px 6px;' + (st || '') }, t);
+    const pcts = d.exams.map((x) => x.pct).filter((v) => v != null), avg = pcts.length ? Math.round(10 * pcts.reduce((a, b) => a + b, 0) / pcts.length) / 10 : null, at = d.att;
+    return h('div', { style: 'padding:10px 12px;font-family:Arial,sans-serif;color:#111;background:#fff' },
+      h('div', { style: 'text-align:center;border-bottom:3px solid #1f7a4d;padding-bottom:8px;margin-bottom:10px' }, h('img', { src: 'logo.png', alt: '', style: 'width:64px;height:64px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 4px' }), h('div', { style: 'font-size:20px;font-weight:700;color:#1f7a4d' }, 'SANSKRUTI CLASSES'), h('div', { style: 'font-size:12px' }, 'At Post Somthane, Tal. Sinnar, Dist. Nashik - 422103'), h('div', { style: 'font-size:12px;font-weight:700' }, 'Director Rushi Kadam: 9623215466 / 9579401530')),
+      h('div', { style: 'font-size:17px;font-weight:700' }, 'Progress report: ' + d.name), h('div', { style: 'margin:2px 0 8px' }, stdLabel(d.std) + (d.roll ? '   |   Roll no ' + d.roll : '')),
+      h('div', { style: 'margin-bottom:10px;display:flex;gap:8px;flex-wrap:wrap' }, [d.exams.length + ' exam' + (d.exams.length === 1 ? '' : 's'), avg != null ? 'Average ' + avg + '%' : null, at && at.pct != null ? 'Attendance ' + at.pct + '% (' + at.P + ' of ' + (at.P + at.A) + ' days)' : null, d.papers.length ? d.papers.length + ' paper test' + (d.papers.length === 1 ? '' : 's') : null].filter(Boolean).map((t) => h('span', { style: 'background:#eaf4ef;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:700;color:#14302a' }, t))),
+      ...(d.exams.length ? d.exams.map((x) => h('div', { style: 'margin:0 0 10px;page-break-inside:avoid' },
+        h('div', { style: 'font-weight:700' }, x.e.title + '  (' + x.e.exam_type + (x.e.chapter ? ', ' + x.e.chapter : '') + ', ' + fmtDay(x.e.exam_date) + ')'),
+        h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px' }, h('tr', {}, th('Subject'), th('Marks')), ...x.rows.map((r) => h('tr', {}, td(r.subject), td(r.absent ? 'AB' : (r.marks == null ? '-' : nz(r.marks)) + ' / ' + nz(r.out_of))))),
+        h('div', { style: 'font-weight:700;margin-top:2px' }, 'Total ' + nz(x.tot) + ' / ' + nz(x.oo) + (x.pct != null ? '   (' + x.pct + '%)' : '') + (x.rk ? '   Rank ' + x.rk.rank + ' of ' + x.rk.n : '')))) : [h('div', { style: 'color:#666;margin-bottom:10px' }, 'No exam marks yet.')]),
+      d.papers.length ? h('div', { style: 'margin:4px 0 10px;page-break-inside:avoid' }, h('div', { style: 'font-weight:700' }, 'Paper tests'),
+        h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px' }, h('tr', {}, th('Paper'), th('Date'), th('Marks')), ...d.papers.map((r) => h('tr', {}, td(r.title), td(r.day ? fmtDay(r.day) : ''), td(r.absent ? 'AB' : nz(r.marks) + ' / ' + nz(r.out_of)))))) : null,
+      at && at.months.length ? h('div', { style: 'margin:4px 0;page-break-inside:avoid' }, h('div', { style: 'font-weight:700' }, 'Attendance'),
+        h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px' }, h('tr', {}, th('Month'), th('Present'), th('Absent'), th('Attendance')), ...at.months.map((m) => h('tr', {}, td(m.label), td(String(m.P)), td(String(m.A)), td(m.pct != null ? m.pct + '%' : '-', m.pct != null && m.pct < 75 ? 'color:#b3261e;font-weight:700' : ''))),
+          h('tr', {}, td('Total', 'font-weight:700'), td(String(at.P), 'font-weight:700'), td(String(at.A), 'font-weight:700'), td(at.pct != null ? at.pct + '%' : '-', 'font-weight:700')))) : h('div', { style: 'color:#666' }, 'No attendance marked yet.'));
+  }
+  // exams of one student in the order they were held
+  function buildExams(mk, ex, subs, rankOf) {
+    return (ex || []).slice().sort((a, b) => a.exam_date.localeCompare(b.exam_date)).map((e) => {
+      const sb = (subs || []).filter((x) => x.exam_id === e.id).sort((a, b) => (a.pos || 0) - (b.pos || 0) || a.subject.localeCompare(b.subject));
+      const rows = sb.map((x) => { const m = (mk || []).find((y) => y.exam_id === e.id && y.subject === x.subject); return { subject: x.subject, out_of: x.out_of, marks: m ? m.marks : null, absent: m ? m.absent : false }; });
+      const tot = rows.reduce((a, r) => a + (r.absent || r.marks == null ? 0 : Number(r.marks)), 0), oo = rows.reduce((a, r) => a + Number(r.out_of), 0);
+      return { e, rows, tot, oo, pct: ratio1(tot, oo), rk: rankOf[e.id] };
+    });
+  }
+  function buildPapers(ps, sh) {
+    return [].concat((ps || []).filter((x) => x.paper_checks && x.remark !== 'ai').map((x) => ({ title: x.paper_checks.title, day: x.paper_checks.paper_date, marks: x.marks, out_of: x.paper_checks.out_of, absent: x.absent })),
+      (sh || []).map((x) => ({ title: x.title || 'Paper', day: (x.checked_at || x.created_at || '').slice(0, 10), marks: x.marks, out_of: x.out_of, absent: false }))).sort((a, b) => (a.day || '').localeCompare(b.day || ''));
+  }
+
+  // Student report (Director and teachers with the marks right): choose class and student
   function studentReportScreen() {
     const out = h('div', {});
-    const clsSel = h('select', { id: 'rp_cls' }, h('option', { value: '' }, 'Select class'), ...staffStds(EXAM_STDS).map((c) => h('option', { value: c }, stdLabel(c))));
+    const clsSel = h('select', { id: 'rp_cls' }, h('option', { value: '' }, 'Select class'), ...staffStds(STDS).map((c) => h('option', { value: c }, stdLabel(c))));
     const stuSel = h('select', { id: 'rp_stu' }, h('option', { value: '' }, 'Select the class first'));
-    const pc1 = (a, b) => (Number(b) > 0 ? Math.round(1000 * Number(a) / Number(b)) / 10 : null);
     clsSel.addEventListener('change', async () => {
       out.replaceChildren(); if (!clsSel.value) return stuSel.replaceChildren(h('option', { value: '' }, 'Select the class first'));
       stuSel.replaceChildren(h('option', { value: '' }, 'Loading...'));
@@ -2755,51 +2970,157 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     async function load(s) {
       out.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
       try {
-        const [mk, ps, sh] = await Promise.all([
-          SB.select('marks?select=exam_id,subject,marks,absent&student_id=eq.' + s.id),
-          SB.select('paper_scores?select=marks,absent,remark,paper_checks(title,paper_date,out_of)&student_id=eq.' + s.id),
-          SB.select('answer_sheets?select=title,marks,out_of,checked_at,created_at&status=eq.done&student_id=eq.' + s.id)]);
+        const noExam = s.standard === 'MSCIT';
+        const [mk, ps, sh, at] = await Promise.all([
+          noExam ? [] : SB.select('marks?select=exam_id,subject,marks,absent&student_id=eq.' + s.id),
+          noExam ? [] : SB.select('paper_scores?select=marks,absent,remark,paper_checks(title,paper_date,out_of)&student_id=eq.' + s.id),
+          noExam ? [] : SB.select('answer_sheets?select=title,marks,out_of,checked_at,created_at&status=eq.done&student_id=eq.' + s.id),
+          pagedSelect('attendance?select=day,status&student_id=eq.' + s.id + '&order=day.asc')]);
         const ids = [...new Set((mk || []).map((x) => x.exam_id))];
         let ex = [], subs = [], rks = [];
-        if (ids.length) {
-          const list = ids.join(',');
-          [ex, subs, rks] = await Promise.all([SB.select('exams?select=id,title,exam_type,chapter,exam_date&id=in.(' + list + ')'), SB.select('exam_subjects?select=exam_id,subject,out_of,pos&exam_id=in.(' + list + ')'),
-            Promise.all(ids.map((id) => SB.rpc('exam_ranks', { p_exam: id }).catch(() => null)))]);
-        }
+        if (ids.length) { const list = ids.join(','); [ex, subs, rks] = await Promise.all([SB.select('exams?select=id,title,exam_type,chapter,exam_date&id=in.(' + list + ')'), SB.select('exam_subjects?select=exam_id,subject,out_of,pos&exam_id=in.(' + list + ')'), Promise.all(ids.map((id) => SB.rpc('exam_ranks', { p_exam: id }).catch(() => null)))]); }
         const rankOf = {}; ids.forEach((id, i) => { const arr = rks[i] || [], me = arr.find((x) => x.student_id === s.id); if (me) rankOf[id] = { rank: me.rank, n: arr.length }; });
-        const exams = (ex || []).sort((a, b) => a.exam_date.localeCompare(b.exam_date)).map((e) => {
-          const sb = (subs || []).filter((x) => x.exam_id === e.id).sort((a, b) => (a.pos || 0) - (b.pos || 0) || a.subject.localeCompare(b.subject));
-          const rows = sb.map((x) => { const m = (mk || []).find((y) => y.exam_id === e.id && y.subject === x.subject); return { subject: x.subject, out_of: x.out_of, marks: m ? m.marks : null, absent: m ? m.absent : false }; });
-          const tot = rows.reduce((a, r) => a + (r.absent || r.marks == null ? 0 : Number(r.marks)), 0), oo = rows.reduce((a, r) => a + Number(r.out_of), 0);
-          return { e, rows, tot, oo, pct: pc1(tot, oo), rk: rankOf[e.id] };
-        });
-        const papers = [].concat((ps || []).filter((x) => x.paper_checks && x.remark !== 'ai').map((x) => ({ title: x.paper_checks.title, day: x.paper_checks.paper_date, marks: x.marks, out_of: x.paper_checks.out_of, absent: x.absent })),
-          (sh || []).map((x) => ({ title: x.title || 'Paper', day: (x.checked_at || x.created_at || '').slice(0, 10), marks: x.marks, out_of: x.out_of, absent: false }))).sort((a, b) => (a.day || '').localeCompare(b.day || ''));
-        const pcts = exams.map((x) => x.pct).filter((v) => v != null), avg = pcts.length ? Math.round(10 * pcts.reduce((a, b) => a + b, 0) / pcts.length) / 10 : null;
-        const th = (t) => h('th', { style: 'text-align:left;border-bottom:1px solid #bbb;padding:3px 6px' }, t), td = (t, st) => h('td', { style: 'padding:3px 6px;' + (st || '') }, t);
-        const report = h('div', { style: 'padding:10px 12px;font-family:Arial,sans-serif;color:#111;background:#fff' },
-          h('div', { style: 'text-align:center;border-bottom:3px solid #1f7a4d;padding-bottom:8px;margin-bottom:10px' }, h('img', { src: 'logo.png', alt: '', style: 'width:64px;height:64px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 4px' }), h('div', { style: 'font-size:20px;font-weight:700;color:#1f7a4d' }, 'SANSKRUTI CLASSES'), h('div', { style: 'font-size:12px' }, 'At Post Somthane, Tal. Sinnar, Dist. Nashik - 422103'), h('div', { style: 'font-size:12px;font-weight:700' }, 'Director Rushi Kadam: 9623215466 / 9579401530')),
-          h('div', { style: 'font-size:17px;font-weight:700' }, 'Student report: ' + s.full_name), h('div', { style: 'margin:2px 0 8px' }, stdLabel(s.standard) + '   |   Roll no ' + s.roll_no),
-          h('div', { style: 'margin-bottom:10px' }, exams.length + ' exam' + (exams.length === 1 ? '' : 's') + (avg != null ? '   |   Average ' + avg + '%' : '') + (papers.length ? '   |   ' + papers.length + ' paper test' + (papers.length === 1 ? '' : 's') : '')),
-          ...(exams.length ? exams.map((x) => h('div', { style: 'margin:0 0 10px;page-break-inside:avoid' },
-            h('div', { style: 'font-weight:700' }, x.e.title + '  (' + x.e.exam_type + (x.e.chapter ? ', ' + x.e.chapter : '') + ', ' + fmtDay(x.e.exam_date) + ')'),
-            h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px' }, h('tr', {}, th('Subject'), th('Marks')), ...x.rows.map((r) => h('tr', {}, td(r.subject), td(r.absent ? 'AB' : (r.marks == null ? '-' : nz(r.marks)) + ' / ' + nz(r.out_of))))),
-            h('div', { style: 'font-weight:700;margin-top:2px' }, 'Total ' + nz(x.tot) + ' / ' + nz(x.oo) + (x.pct != null ? '   (' + x.pct + '%)' : '') + (x.rk ? '   Rank ' + x.rk.rank + ' of ' + x.rk.n : '')))) : [h('div', { style: 'color:#666;margin-bottom:10px' }, 'No exam marks yet.')]),
-          papers.length ? h('div', { style: 'margin-top:4px;page-break-inside:avoid' }, h('div', { style: 'font-weight:700' }, 'Paper tests'),
-            h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px' }, h('tr', {}, th('Paper'), th('Date'), th('Marks')), ...papers.map((r) => h('tr', {}, td(r.title), td(r.day ? fmtDay(r.day) : ''), td(r.absent ? 'AB' : nz(r.marks) + ' / ' + nz(r.out_of)))))) : null);
-        const wa = h('span', {});
+        const d = { name: s.full_name, std: s.standard, roll: s.roll_no, exams: buildExams(mk, ex, subs, rankOf), papers: buildPapers(ps, sh), att: attSummary(at || []) };
+        const report = progressNode(d), wa = h('span', {});
         out.replaceChildren(h('div', { class: 'row', style: 'margin:10px 0' }, h('button', { class: 'btn gold', id: 'rp_print', onclick: () => printNode(report, false) }, 'Print or save as PDF'), wa), h('div', { class: 'scroll', style: 'background:#fff;border-radius:8px' }, report));
-        // WhatsApp message to the parent (only staff who may see the numbers get a row back)
         try {
           const c = ((await SB.select('student_contacts?select=mobile,parent_mobile,parent_name&student_id=eq.' + s.id)) || [])[0], num = c && (c.parent_mobile || c.mobile);
-          if (num && exams.length) {
-            const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', ' + s.full_name + ' (' + stdLabel(s.standard) + ') यांचा आतापर्यंतचा निकाल:\n' + exams.map((x) => x.e.title + ' (' + fmtDay(x.e.exam_date) + '): ' + nz(x.tot) + '/' + nz(x.oo) + (x.pct != null ? ' (' + x.pct + '%)' : '')).join('\n') + (avg != null ? '\nसरासरी: ' + avg + '%' : '') + '\n- संस्कृती क्लासेस, सोमठाणे';
-            wa.append(h('a', { class: 'btn line', id: 'rp_wa', href: 'https://wa.me/91' + num + '?text=' + encodeURIComponent(t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Send to parent'));
+          if (num && (d.exams.length || d.att.pct != null)) {
+            const avgs = d.exams.map((x) => x.pct).filter((v) => v != null), avg = avgs.length ? Math.round(10 * avgs.reduce((a, b) => a + b, 0) / avgs.length) / 10 : null;
+            const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', ' + s.full_name + ' (' + clsMr2(s.standard) + ') यांचा प्रगती अहवाल:\n' + d.exams.map((x) => x.e.title + ' (' + fmtDay(x.e.exam_date) + '): ' + nz(x.tot) + '/' + nz(x.oo) + (x.pct != null ? ' (' + x.pct + '%)' : '') + (x.rk ? ', क्रमांक ' + x.rk.rank : '')).join('\n') + (avg != null ? '\nसरासरी: ' + avg + '%' : '') + (d.att.pct != null ? '\nहजेरी: ' + d.att.pct + '%' : '') + SIGN_OFF;
+            wa.append(h('a', { class: 'btn line', id: 'rp_wa', href: waLink(num, t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Send to parent'));
           }
         } catch (e) { /* no right to see numbers */ }
       } catch (e) { out.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
     }
-    return h('div', {}, h('h2', {}, 'Student report'), h('p', { style: 'color:var(--muted);margin:0 0 8px' }, 'All exam marks and paper scores of one student, from the first exam to the last.'), h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:6px' }, clsSel, stuSel), out);
+    return h('div', {}, h('h2', {}, 'Student report'), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'Marks, rank and attendance of one student, from the first exam to the last.'), h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:6px' }, clsSel, stuSel), out);
+  }
+
+  // Student: the own progress report
+  function myProgressScreen() {
+    const out = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    (async () => {
+      try {
+        const [rows, at, me, ps, sh] = await Promise.all([SB.rpc('my_results').catch(() => []), pagedSelect('attendance?select=day,status&order=day.asc'), SB.select('students?select=full_name,standard,roll_no'),
+          SB.select('paper_scores?select=marks,absent,remark,paper_checks(title,paper_date,out_of)').catch(() => []), SB.select('answer_sheets?select=title,marks,out_of,checked_at,created_at&status=eq.done').catch(() => [])]);
+        const s = me && me[0]; if (!s) return out.replaceChildren(h('div', { class: 'msg info' }, 'No details yet.'));
+        const by = {}, ex = [], mk = [], subs = [], rankOf = {};
+        (rows || []).forEach((r) => { if (!by[r.exam_id]) { by[r.exam_id] = 1; ex.push({ id: r.exam_id, title: r.title, exam_type: r.exam_type, chapter: r.chapter, exam_date: r.exam_date }); rankOf[r.exam_id] = { rank: r.rank, n: r.class_size }; }
+          mk.push({ exam_id: r.exam_id, subject: r.subject, marks: r.marks, absent: r.absent }); subs.push({ exam_id: r.exam_id, subject: r.subject, out_of: r.out_of, pos: 0 }); });
+        const d = { name: s.full_name, std: s.standard, roll: s.roll_no, exams: buildExams(mk, ex, subs, rankOf), papers: s.standard === 'MSCIT' ? [] : buildPapers(ps, sh), att: attSummary(at || []) }, report = progressNode(d);
+        out.replaceChildren(h('div', { class: 'row', style: 'margin:10px 0' }, h('button', { class: 'btn gold', id: 'pr_print', onclick: () => printNode(report, false) }, 'Print or save as PDF')), h('div', { class: 'scroll', style: 'background:#fff;border-radius:8px' }, report));
+      } catch (e) { out.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    })();
+    return h('div', {}, h('h2', {}, 'Progress report'), out);
+  }
+
+  // Low attendance: who is below the chosen percent in a month, with a ready WhatsApp message for the parent
+  function lowAttendanceScreen() {
+    const cls = h('select', { id: 'la_cls' }, h('option', { value: '' }, 'Select class'), ...staffStds(STDS).map((c) => h('option', { value: c }, stdLabel(c))));
+    const now = new Date(), month = h('input', { id: 'la_month', type: 'month', value: now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') }), lim = h('input', { id: 'la_lim', type: 'number', min: '1', max: '100', value: '75' });
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Select a class.'));
+    async function load() {
+      if (!cls.value || !month.value) return box.replaceChildren(h('div', { class: 'msg info' }, 'Select a class and a month.'));
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const [y, m] = month.value.split('-').map(Number), from = month.value + '-01', to = month.value + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0');
+        const students = (await SB.select('students?select=id,roll_no,full_name,standard&status=eq.active&standard=eq.' + cls.value + '&order=roll_no.asc')) || [];
+        const att = await pagedSelect('attendance?select=student_id,status&day=gte.' + from + '&day=lte.' + to);
+        let contacts = {}; try { ((await SB.select('student_contacts?select=student_id,mobile,parent_mobile,parent_name')) || []).forEach((c) => { contacts[c.student_id] = c; }); } catch (e) { contacts = {}; }
+        const cnt = {}; att.forEach((a) => { const c = cnt[a.student_id] = cnt[a.student_id] || { P: 0, A: 0 }; c[a.status === 'P' ? 'P' : 'A']++; });
+        const limit = Number(lim.value) || 75, rows = students.map((s) => { const c = cnt[s.id] || { P: 0, A: 0 }, tot = c.P + c.A; return { s, P: c.P, A: c.A, tot, pct: tot ? Math.round(1000 * c.P / tot) / 10 : null }; });
+        const low = rows.filter((r) => r.tot > 0 && r.pct < limit).sort((a, b) => a.pct - b.pct), unmarked = rows.filter((r) => !r.tot).length;
+        const mname = MR_MONTHS[m - 1];
+        const wa = (r) => { const c = contacts[r.s.id] || {}, n = c.parent_mobile || c.mobile; if (!n) return h('small', { style: 'color:var(--muted)' }, 'no mobile'); const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', ' + r.s.full_name + ' (' + clsMr2(r.s.standard) + ') ची ' + mname + ' महिन्यातील हजेरी ' + r.pct + '% आहे (' + r.A + ' दिवस गैरहजर). कृपया विद्यार्थ्याला नियमित क्लासला पाठवावे.' + SIGN_OFF; return h('a', { class: 'btn line', href: waLink(n, t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'WhatsApp'); };
+        box.replaceChildren(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, !att.length ? 'No attendance has been marked in this month.' : low.length ? h('span', {}, h('b', {}, low.length + ' of ' + students.length + ' students'), ' are below ' + limit + '%.') : 'Nobody is below ' + limit + '%. 🎉'), unmarked && att.length ? h('p', { style: 'margin:6px 0 0;color:var(--muted);font-size:13px' }, unmarked + ' students have no attendance marked in this month.') : null,
+          low.length ? h('div', { class: 'scroll', style: 'margin-top:10px' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Roll', 'Name', 'Present', 'Absent', '%', ''].map((x) => h('th', {}, x)))),
+            h('tbody', {}, low.map((r) => h('tr', {}, h('td', {}, r.s.roll_no), h('td', {}, r.s.full_name), h('td', {}, String(r.P)), h('td', {}, String(r.A)), h('td', { style: 'color:var(--bad);font-weight:700' }, r.pct + '%'), h('td', {}, wa(r))))))) : null));
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    cls.addEventListener('change', load); month.addEventListener('change', load); lim.addEventListener('change', load);
+    return h('div', {}, h('h2', {}, 'Low attendance'), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'Students whose attendance in the chosen month is below the limit. Each WhatsApp button opens a ready Marathi message for the parent; you press Send.'),
+      h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:8px;align-items:end' }, cls, field('Month', month), field('Alert below (%)', lim)), box);
+  }
+
+  // ---- homework: the Director (or a teacher with the study-material right) posts it for a class ----
+  function homeworkCard(x, staff, onDelete) {
+    const today = todayIso(), late = x.due_date && x.due_date < today;
+    const t = '*Homework' + (x.subject ? ' (' + x.subject + ')' : '') + ': ' + x.title + '*' + (x.due_date ? '\nLast date: ' + fmtDay(x.due_date) : '') + (x.details ? '\n' + x.details : '') + '\n- संस्कृती क्लासेस, सोमठाणे';
+    return h('div', { class: 'card hw-card' }, h('div', { class: 'row', style: 'justify-content:space-between;gap:8px' }, h('b', {}, x.title), h('span', { class: 'pill' }, (staff ? stdLabel(x.standard) + (x.subject ? ' | ' : '') : '') + (x.subject || ''))),
+      h('div', { style: 'margin:2px 0 6px;font-size:13px;color:' + (late ? 'var(--bad)' : 'var(--muted)') }, x.due_date ? 'Last date: ' + fmtDay(x.due_date) + (late ? ' (over)' : x.due_date === today ? ' (today)' : '') : 'No last date'),
+      x.details ? h('div', { style: 'white-space:pre-wrap' }, x.details) : null,
+      staff ? h('div', { class: 'row', style: 'margin-top:8px' }, h('a', { class: 'btn line', href: 'https://wa.me/?text=' + encodeURIComponent(t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Share on WhatsApp'), h('button', { class: 'btn red', onclick: onDelete }, 'Delete')) : null);
+  }
+  function homeworkScreen() {
+    const p = state.profile, isStu = p.role === 'student', box = h('div', {}), formBox = h('div', {});
+    let rows = [];
+    const filter = h('select', { id: 'hw_filter' }, h('option', { value: '' }, 'All my classes'), ...staffStds(STDS).map((s) => h('option', { value: s }, stdLabel(s))));
+    function draw() {
+      const today = todayIso(), list = isStu ? rows : rows.filter((x) => !filter.value || x.standard === filter.value);
+      const up = list.filter((x) => !x.due_date || x.due_date >= today).sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999')), old = list.filter((x) => x.due_date && x.due_date < today).sort((a, b) => b.due_date.localeCompare(a.due_date)).slice(0, 15);
+      const del = (x) => async () => { if (!confirm('Delete this homework?')) return; try { await SB.remove('homework?id=eq.' + x.id); await load(); } catch (e) { alert(errText(e)); } };
+      box.replaceChildren(up.length ? h('div', {}, up.map((x) => homeworkCard(x, !isStu, del(x)))) : h('div', { class: 'msg info' }, isStu ? 'No homework right now.' : 'No homework posted.'),
+        old.length ? h('div', {}, h('h3', { style: 'margin:14px 0 6px' }, 'Earlier'), old.map((x) => homeworkCard(x, !isStu, del(x)))) : null);
+    }
+    async function load() { try { rows = (await SB.select('homework?select=*&order=created_at.desc&limit=200')) || []; draw(); } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); } }
+    if (!isStu) {
+      const std = h('select', { id: 'hw_std' }, h('option', { value: '' }, 'Select class'), ...staffStds(STDS).map((s) => h('option', { value: s }, stdLabel(s))));
+      const med = h('select', { id: 'hw_med' }, h('option', { value: '' }, 'All mediums'), MEDIUMS.map((m) => h('option', { value: m }, m)));
+      const subj = h('input', { id: 'hw_subj', list: 'hw_subj_list', placeholder: 'Subject (optional)' }), dl = h('datalist', { id: 'hw_subj_list' });
+      const title = h('input', { id: 'hw_title', placeholder: 'For example: Exercise 3.2, all sums' }), det = h('textarea', { id: 'hw_det', rows: '3', placeholder: 'Details (optional)' }), due = h('input', { id: 'hw_due', type: 'date', min: todayIso() });
+      const msg = h('div', {});
+      std.addEventListener('change', () => { dl.replaceChildren(...subjectsFor(std.value).map((s) => h('option', { value: s }))); });
+      formBox.append(h('div', { class: 'card' }, h('h3', {}, 'Give homework'), h('div', { class: 'grid' }, field('Class', std), field('Medium', med), field('Subject', subj), field('Last date', due)), dl, field('Homework', title), field('Details', det),
+        h('button', { class: 'btn gold', id: 'hw_save', onclick: async () => {
+          if (!std.value || !title.value.trim()) return msg.replaceChildren(h('div', { class: 'msg err' }, 'Please choose the class and write the homework.'));
+          try { await SB.insert('homework', [{ standard: std.value, medium: med.value || null, subject: subj.value.trim() || null, title: title.value.trim(), details: det.value.trim() || null, due_date: due.value || null, created_by: SB.userId }]);
+            title.value = ''; det.value = ''; due.value = ''; msg.replaceChildren(h('div', { class: 'msg ok' }, 'Homework saved. Students of this class can see it in the app.')); await load(); } catch (e) { msg.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+        } }, 'Save homework'), msg));
+      filter.addEventListener('change', draw);
+    }
+    load();
+    return h('div', {}, h('h2', {}, 'Homework'), formBox, isStu ? null : h('div', { style: 'max-width:260px;margin-bottom:10px' }, filter), box);
+  }
+  // student Home: the homework that is not over yet
+  function homeHomework() {
+    const box = h('div', {});
+    SB.select('homework?select=*&order=due_date.asc&limit=30').then((rows) => {
+      const today = todayIso(), up = (rows || []).filter((x) => !x.due_date || x.due_date >= today).sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999')).slice(0, 3);
+      if (!up.length) return;
+      box.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Homework'), ...up.map((x) => h('p', { style: 'margin:0 0 6px' }, h('b', {}, (x.subject ? x.subject + ': ' : '') + x.title), h('span', { style: 'color:var(--muted)' }, x.due_date ? '  (last date ' + fmtDay(x.due_date) + ')' : ''))), h('button', { class: 'btn line', onclick: () => menuGo('homework') }, 'See all homework')));
+    }, () => {});
+    return box;
+  }
+
+  // ---- timetable: the Director sets it per class; students see their own class ----
+  function timetableScreen() {
+    const p = state.profile, isStu = p.role === 'student', isDir = p.role === 'director', box = h('div', {}), formBox = h('div', {});
+    let rows = [];
+    const cls = h('select', { id: 'tt_cls' }, h('option', { value: '' }, 'Select class'), ...staffStds(STDS).map((s) => h('option', { value: s }, stdLabel(s))));
+    function draw() {
+      const list = isStu ? rows : rows.filter((x) => x.standard === cls.value);
+      if (!isStu && !cls.value) return box.replaceChildren(h('div', { class: 'msg info' }, 'Select a class.'));
+      if (!list.length) return box.replaceChildren(h('div', { class: 'msg info' }, 'No timetable yet.'));
+      const jsDay = new Date().getDay(), today = jsDay === 0 ? 7 : jsDay;
+      box.replaceChildren(...[1, 2, 3, 4, 5, 6, 7].filter((d) => list.some((x) => x.day === d)).map((d) => h('div', { class: 'card', style: d === today ? 'border-color:var(--gold);box-shadow:0 0 0 2px rgba(200,150,62,.35)' : '' },
+        h('h3', {}, DAY_NAMES[d] + (d === today ? '  (today)' : '')),
+        ...list.filter((x) => x.day === d).sort((a, b) => a.start_time.localeCompare(b.start_time)).map((x) => h('div', { class: 'row', style: 'justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)' },
+          h('div', {}, h('b', {}, x.subject), x.note ? h('div', { style: 'color:var(--muted);font-size:13px' }, x.note) : null), h('div', { style: 'text-align:right' }, h('div', {}, fmtTime(x.start_time) + (x.end_time ? ' - ' + fmtTime(x.end_time) : '')),
+            isDir ? h('button', { class: 'btn red', style: 'margin-top:4px;padding:5px 10px', onclick: async () => { if (!confirm('Delete this period?')) return; try { await SB.remove('timetable?id=eq.' + x.id); await load(); } catch (e) { alert(errText(e)); } } }, 'Delete') : null))))));
+    }
+    async function load() { try { rows = (await SB.select('timetable?select=*&order=day.asc,start_time.asc&limit=500')) || []; draw(); } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); } }
+    if (isDir) {
+      const day = h('select', { id: 'tt_day' }, [1, 2, 3, 4, 5, 6, 7].map((d) => h('option', { value: String(d) }, DAY_NAMES[d]))), st = h('input', { id: 'tt_st', type: 'time', value: '16:00' }), en = h('input', { id: 'tt_en', type: 'time', value: '17:00' });
+      const subj = h('input', { id: 'tt_subj', list: 'tt_subj_list', placeholder: 'Subject' }), dl = h('datalist', { id: 'tt_subj_list' }), note = h('input', { id: 'tt_note', placeholder: 'Note (optional)' }), msg = h('div', {});
+      cls.addEventListener('change', () => { dl.replaceChildren(...subjectsFor(cls.value).map((s) => h('option', { value: s }))); draw(); });
+      formBox.append(h('div', { class: 'card' }, h('h3', {}, 'Add a period'), h('p', { style: 'margin:0 0 6px;color:var(--muted);font-size:13px' }, 'Choose the class below first.'), h('div', { class: 'grid' }, field('Day', day), field('Start', st), field('End', en), field('Subject', subj)), dl, field('Note', note),
+        h('button', { class: 'btn gold', id: 'tt_save', onclick: async () => {
+          if (!cls.value || !subj.value.trim() || !st.value) return msg.replaceChildren(h('div', { class: 'msg err' }, 'Please choose the class, the start time and the subject.'));
+          try { await SB.insert('timetable', [{ standard: cls.value, day: Number(day.value), start_time: st.value, end_time: en.value || null, subject: subj.value.trim(), note: note.value.trim() || null, created_by: SB.userId }]); subj.value = ''; note.value = ''; msg.replaceChildren(h('div', { class: 'msg ok' }, 'Period added.')); await load(); } catch (e) { msg.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+        } }, 'Add period'), msg));
+    } else if (!isStu) cls.addEventListener('change', draw);
+    load();
+    return h('div', {}, h('h2', {}, 'Timetable'), isStu ? null : h('div', { style: 'max-width:260px;margin-bottom:10px' }, cls), formBox, box);
   }
 
   function paperScoreScreen() {
@@ -2834,21 +3155,24 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     (async () => {
       try {
         const day = todayIso();
-        const [att, hol, pays, wait, fs] = await Promise.all([
+        const [att, hol, pays, wait, fs, insts, lb] = await Promise.all([
           SB.select('attendance?select=status,students(standard)&day=eq.' + day), SB.select('holidays?select=note&day=eq.' + day),
           SB.select('payments?select=amount&status=eq.approved&paid_on=eq.' + day), SB.select('payments?select=amount&status=eq.pending'),
-          SB.select('fee_summary?select=standard,paid,pending,total_fee&status=eq.active')]);
+          SB.select('fee_summary?select=student_id,standard,paid,pending,total_fee,awaiting&status=eq.active'), pagedSelect('fee_installments?select=student_id,due_date,amount').catch(() => []), lastBackup()]);
         const students = fs || [], marked = new Set((att || []).map((a) => a.students && a.students.standard).filter(Boolean));
         const absent = (att || []).filter((a) => a.status === 'A').length, present = (att || []).filter((a) => a.status === 'P').length;
         const classes = Array.from(new Set(students.map((r) => r.standard))).filter((c) => !marked.has(c)).sort((a, b) => (a === 'MSCIT') - (b === 'MSCIT') || Number(a) - Number(b));
         const isHoliday = hol && hol.length;
         const todayTotal = (pays || []).reduce((a, x) => a + Number(x.amount), 0), waitTotal = (wait || []).reduce((a, x) => a + Number(x.amount), 0);
+        const due = dueList(students, insts, 3), dueTotal = due.reduce((a, x) => a + x.owed, 0), daysSince0 = lb ? daysSince(lb) : 999;
         const pendRows = students.filter((r) => Number(r.pending) > 0), pendTotal = pendRows.reduce((a, r) => a + Number(r.pending), 0);
         box.replaceChildren(
           card('Absent today', isHoliday ? 'Holiday' : String(absent), isHoliday ? (hol[0].note || '') : (att && att.length ? present + ' present' + (classes.length ? '. Not taken: ' + classes.map(stdLabel).join(', ') : '') : 'Attendance not taken yet'), go('attendance'), !isHoliday && !(att && att.length)),
           card('Fees collected today', inr(todayTotal), (pays || []).length + ' receipts', go('fees', 'paid')),
           card('Waiting for approval', String((wait || []).length), (wait || []).length ? inr(waitTotal) + ' collected by teachers' : 'Nothing waiting', go('fees', 'approve'), (wait || []).length > 0),
-          card('Total pending fees', inr(pendTotal), pendRows.length + ' of ' + students.length + ' students', go('fees', 'pending')));
+          card('Total pending fees', inr(pendTotal), pendRows.length + ' of ' + students.length + ' students', go('fees', 'pending')),
+          card('Instalments due', String(due.length), (insts || []).length ? (due.length ? inr(dueTotal) + (due.filter((x) => x.overdue).length ? '. ' + due.filter((x) => x.overdue).length + ' late' : '') : 'Nobody is late') : 'No plan set yet', go('fees', 'remind'), due.length > 0),
+          card('Backup', lb ? (daysSince(lb) === 0 ? 'Today' : daysSince(lb) + ' days ago') : 'Not yet', daysSince0 > 7 ? 'Please take a backup now' : 'Weekly backup', go('backup'), daysSince0 > 7));
       } catch (e) { box.replaceChildren(h('div', { class: 'msg err', style: 'grid-column:1/-1;margin:0' }, 'Could not load today\'s summary. ' + errText(e))); }
     })();
     return box;
@@ -2860,6 +3184,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     return h('div', {}, h('div', { class: 'card welcome' }, h('small', {}, greet.toUpperCase()), h('h2', { style: 'margin:2px 0 4px' }, 'Welcome, ' + name), h('p', { style: 'margin:0;color:var(--muted)' }, (p.role === 'director' ? 'Director' : p.role === 'teacher' ? 'Teacher' : 'Student') + (p.role === 'student' && state.myStd ? '  |  ' + stdLabel(state.myStd) : ''))),
       p.role === 'director' ? directorSummary() : '',
       h('div', { class: 'card' }, h('h3', {}, 'Batch timings'), h('p', { style: 'margin:0' }, 'Std 5 to 10: Evening 4:00 PM to 7:00 PM'), h('p', { style: 'margin:4px 0 0' }, 'MS-CIT: Morning 7:00 AM to 7:00 PM')),
+      p.role === 'student' ? homeHomework() : '',
       homeNotices(),
       h('h2', { style: 'margin:18px 0 4px' }, 'What are you looking for?'),
       h('div', { class: 'tiles' }, (state.more || []).map(([id, l], i) => h('button', { class: 'tile', style: 'background:linear-gradient(145deg,' + MENU_BG[i % MENU_BG.length] + ')', onclick: () => menuGo(id) }, h('span', {}, l), h('i', {}, MENU_ICON[id] || '📄')))));
@@ -2958,12 +3283,12 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null, canFees ? ['fees', 'Fees'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], state.myStd === 'MSCIT' ? null : ['results', 'Results']].filter(Boolean);
     const hasMat = state.teacher && (state.teacher.perms || []).includes('material');
-    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['report', 'Student report'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['report', 'Student report'], ['pcheck', 'Paper Checking']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
-      : [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']].filter(([id]) => !(state.myStd === 'MSCIT' && ['results', 'mission', 'pscore'].includes(id)));
+    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['report', 'Student report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['lowatt', 'Low attendance'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['backup', 'Backup'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['report', 'Student report'], ['pcheck', 'Paper Checking']] : [], hasMat ? [['homework', 'Homework']] : [], canAtt ? [['lowatt', 'Low attendance']] : [], (canAtt || hasMat) ? [['timetable', 'Timetable']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
+      : [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['progress', 'Progress report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']].filter(([id]) => !(state.myStd === 'MSCIT' && ['results', 'mission', 'pscore'].includes(id)));
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, report: studentReportScreen, videos: videosScreen, pscore: paperScoreScreen };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, report: studentReportScreen, homework: homeworkScreen, timetable: timetableScreen, lowatt: lowAttendanceScreen, backup: backupScreen, progress: myProgressScreen, videos: videosScreen, pscore: paperScoreScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
