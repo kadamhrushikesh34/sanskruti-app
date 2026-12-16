@@ -587,15 +587,69 @@ body.viewing{overflow:hidden}
 
   // Director: collect fees, pending report, payments report
   function feesScreen() {
-    const tabs = [['collect', 'Collect fee'], ['pending', 'Pending fees'], ['paid', 'Payments']];
-    const body = h('div', {});
-    const bar = h('div', { class: 'row', style: 'margin-bottom:10px' });
-    const show = (t) => { state.feeTab = t; bar.replaceChildren(...tabs.map(([id, l]) => h('button', { class: 'btn ' + (t === id ? '' : 'line'), onclick: () => show(id) }, l))); body.replaceChildren(({ collect: collectFee, pending: pendingFees, paid: paymentsReport }[t])()); };
-    setTimeout(() => show(state.feeTab || 'collect'), 0);
+    const isDir = state.profile.role === 'director';
+    const bar = h('div', { class: 'row', style: 'margin-bottom:10px' }), body = h('div', {});
+    const tabs = isDir ? [['collect', 'Collect fee'], ['approve', 'Approvals'], ['pending', 'Pending fees'], ['paid', 'Payments']] : [['collect', 'Collect fee'], ['mine', 'My entries']];
+    let waiting = null;
+    const show = (t) => {
+      state.feeTab = tabs.some(([id]) => id === t) ? t : 'collect'; t = state.feeTab;
+      bar.replaceChildren(...tabs.map(([id, l]) => h('button', { class: 'btn ' + (t === id ? '' : 'line'), onclick: () => show(id) }, l + (id === 'approve' && waiting ? ' (' + waiting + ')' : ''))));
+      body.replaceChildren(({ collect: () => collectFee(!isDir), approve: () => approvalsFees(() => { waiting = null; loadCount(); }), pending: pendingFees, paid: paymentsReport, mine: myEntriesFees }[t])());
+    };
+    function loadCount() { if (!isDir) return show(state.feeTab || 'collect'); SB.select('payments?select=id&status=eq.pending').then((r) => { waiting = (r || []).length; bar.replaceChildren(...tabs.map(([id, l]) => h('button', { class: 'btn ' + ((state.feeTab || 'collect') === id ? '' : 'line'), onclick: () => show(id) }, l + (id === 'approve' && waiting ? ' (' + waiting + ')' : '')))); }, () => {}); }
+    setTimeout(() => { show(state.feeTab || 'collect'); loadCount(); }, 0);
     return h('div', {}, h('h2', {}, 'Fees'), bar, body);
   }
 
-  function collectFee() {
+  // Director: the money collected by teachers waits here. Approving makes the receipt number.
+  function approvalsFees(done) {
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    async function load() {
+      try {
+        const rows = (await SB.select('payments?select=id,amount,paid_on,mode,online_via,note,created_by,created_at,students(full_name,roll_no,standard)&status=eq.pending&order=created_at.asc')) || [];
+        const ids = Array.from(new Set(rows.map((r) => r.created_by).filter(Boolean)));
+        const names = {}; if (ids.length) ((await SB.select('profiles?select=id,full_name&id=in.(' + ids.join(',') + ')')) || []).forEach((x) => { names[x.id] = x.full_name; });
+        draw(rows, names);
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    function draw(rows, names, note) {
+      const total = rows.reduce((a, r) => a + Number(r.amount), 0), msg = h('div', {}, note ? h('div', { class: 'msg ok' }, note) : '');
+      const fail = (e) => msg.replaceChildren(h('div', { class: 'msg err' }, errText(e)));
+      const one = async (r) => { try { const row = await SB.rpc('approve_payment', { p_id: r.id }); const p = Array.isArray(row) ? row[0] : row; await load0('Approved. Receipt ' + p.receipt_no + ' made for ' + r.students.full_name + '.'); } catch (e) { fail(e); } };
+      const no = async (r) => { if (!confirm('Cancel this entry? The money was not received or it was entered wrongly.')) return; try { await SB.rpc('cancel_pending_payment', { p_id: r.id }); await load0('Entry cancelled.'); } catch (e) { fail(e); } };
+      const all = h('button', { class: 'btn gold', id: 'ap_all', onclick: async () => { if (!confirm('Approve all ' + rows.length + ' payments (' + rs(total) + ') and make their receipts?')) return; all.disabled = true; try { const n = await SB.rpc('approve_all_payments', {}); await load0(n + ' payments approved and receipts made.'); } catch (e) { all.disabled = false; fail(e); } } }, 'Approve all (' + rows.length + ')');
+      box.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Waiting for your approval'),
+        rows.length ? h('p', { style: 'margin:0 0 8px' }, rows.length + ' payments, total ', h('b', {}, rs(total)), '. Approve them after the teacher has handed the money to you.') : h('p', { style: 'margin:0;color:var(--muted)' }, 'Nothing is waiting for approval.'),
+        msg, rows.length ? h('div', { style: 'margin:10px 0' }, all) : '',
+        rows.length ? h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Date', 'Collected by', 'Roll', 'Name', 'Class', 'Amount', 'Mode', '', ''].map((x) => h('th', {}, x)))),
+          h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, fmtDay(r.paid_on)), h('td', {}, names[r.created_by] || ''), h('td', {}, r.students ? r.students.roll_no : ''), h('td', {}, r.students ? r.students.full_name : ''), h('td', {}, r.students ? stdLabel(r.students.standard) : ''), h('td', {}, money(r.amount)), h('td', {}, r.mode + (r.online_via ? ' (' + r.online_via + ')' : '')),
+            h('td', {}, h('button', { class: 'btn', onclick: () => one(r) }, 'Approve')), h('td', {}, h('button', { class: 'btn red', onclick: () => no(r) }, 'Cancel'))))))) : ''));
+      if (done) done();
+    }
+    async function load0(note) { try { const rows = (await SB.select('payments?select=id,amount,paid_on,mode,online_via,note,created_by,created_at,students(full_name,roll_no,standard)&status=eq.pending&order=created_at.asc')) || []; const ids = Array.from(new Set(rows.map((r) => r.created_by).filter(Boolean))); const names = {}; if (ids.length) ((await SB.select('profiles?select=id,full_name&id=in.(' + ids.join(',') + ')')) || []).forEach((x) => { names[x.id] = x.full_name; }); draw(rows, names, note); } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); } }
+    load();
+    return box;
+  }
+
+  // Teacher: the fees he collected and whether the Director has approved them
+  function myEntriesFees() {
+    const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
+    async function load() {
+      try {
+        const rows = (await SB.select('payments?select=id,amount,paid_on,mode,online_via,status,receipt_no,students(full_name,roll_no,standard)&created_by=eq.' + SB.userId + '&order=created_at.desc&limit=100')) || [];
+        const wait = rows.filter((r) => r.status === 'pending').reduce((a, r) => a + Number(r.amount), 0), msg = h('div', {});
+        box.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'My collected fees'), h('p', { style: 'margin:0 0 8px' }, 'Waiting for the Director\'s approval: ', h('b', {}, rs(wait)), '. Give this money to the Director. The receipt is made when he approves.'), msg,
+          rows.length ? h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Date', 'Roll', 'Name', 'Amount', 'Mode', 'Status', ''].map((x) => h('th', {}, x)))),
+            h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, fmtDay(r.paid_on)), h('td', {}, r.students ? r.students.roll_no : ''), h('td', {}, r.students ? r.students.full_name : ''), h('td', {}, money(r.amount)), h('td', {}, r.mode + (r.online_via ? ' (' + r.online_via + ')' : '')),
+              h('td', {}, r.status === 'pending' ? h('b', { style: 'color:var(--gold)' }, 'Waiting') : h('span', { style: 'color:var(--ok)' }, 'Approved ' + (r.receipt_no || ''))),
+              h('td', {}, r.status === 'pending' ? h('button', { class: 'btn line', onclick: async () => { if (!confirm('Cancel this entry?')) return; try { await SB.rpc('cancel_pending_payment', { p_id: r.id }); load(); } catch (e) { msg.replaceChildren(h('div', { class: 'msg err' }, errText(e))); } } }, 'Cancel') : '')))))) : h('p', { style: 'margin:0;color:var(--muted)' }, 'No fee collected yet.')));
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    load();
+    return box;
+  }
+
+  function collectFee(teacherMode) {
     const q = h('input', { id: 'f_q', placeholder: 'Search student by name, roll number or mobile' });
     const list = h('div', {}), detail = h('div', {});
     let all = [];
@@ -613,7 +667,7 @@ body.viewing{overflow:hidden}
       } catch (e) { detail.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
     }
     function draw(r, total, pays) {
-      const paid = pays.reduce((a, x) => a + Number(x.amount), 0), pend = Math.max(total - paid, 0), msg = h('div', {});
+      const paid = pays.filter((x) => x.status !== 'pending').reduce((a, x) => a + Number(x.amount), 0), waitAmt = pays.filter((x) => x.status === 'pending').reduce((a, x) => a + Number(x.amount), 0), pend = Math.max(total - paid - waitAmt, 0), msg = h('div', {});
       const tot = h('input', { id: 'f_total', inputmode: 'decimal', value: total || '', placeholder: 'Total fee in Rs.' });
       tot.addEventListener('input', () => { tot.value = tot.value.replace(/[^0-9.]/g, ''); });
       const saveTot = h('button', { class: 'btn line', onclick: async () => {
@@ -631,28 +685,29 @@ body.viewing{overflow:hidden}
       const note = h('input', { id: 'f_note', placeholder: 'Optional note' });
       const rec = h('button', { class: 'btn gold', id: 'f_save', onclick: async () => {
         msg.replaceChildren(); const a = Number(amt.value);
-        if (!(total > 0)) return msg.append(h('div', { class: 'msg err' }, 'Please save the total fee first.'));
+        if (!(total > 0)) return msg.append(h('div', { class: 'msg err' }, teacherMode ? 'The Director has not set the total fee for this student yet.' : 'Please save the total fee first.'));
         if (!(a > 0)) return msg.append(h('div', { class: 'msg err' }, 'Please enter the amount.'));
         if (a > pend) return msg.append(h('div', { class: 'msg err' }, 'The amount is more than the pending fee (' + rs(pend) + ').'));
         if (!dt.value || dt.value > todayIso()) return msg.append(h('div', { class: 'msg err' }, 'Please choose a valid date, not in the future.'));
         if (mode.value === 'Online' && !via.value) return msg.append(h('div', { class: 'msg err' }, 'Please select how it was paid (PhonePe, Google Pay, Paytm, Net banking or Other).'));
         rec.disabled = true;
         try {
-          const row = await SB.rpc('record_payment', { p_student: r.student_id, p_amount: a, p_paid_on: dt.value, p_mode: mode.value, p_via: mode.value === 'Online' ? via.value : null, p_note: note.value.trim() || null });
+          const row = await SB.rpc(teacherMode ? 'collect_payment' : 'record_payment', { p_student: r.student_id, p_amount: a, p_paid_on: dt.value, p_mode: mode.value, p_via: mode.value === 'Online' ? via.value : null, p_note: note.value.trim() || null });
           const p = Array.isArray(row) ? row[0] : row; const np = pays.concat([p]);
           r.paid = Number(r.paid || 0) + a; r.pending = Math.max(total - r.paid, 0);
-          draw(r, total, np); detail.prepend(h('div', { class: 'msg ok' }, 'Payment saved. Receipt ' + p.receipt_no + '.'));
-          openReceipt(receiptInfo({ id: r.student_id, full_name: r.full_name, standard: r.standard, roll_no: r.roll_no }, np, p, total), true);
+          draw(r, total, np);
+          if (teacherMode) detail.prepend(h('div', { class: 'msg ok' }, 'Saved. Give the money to the Director. The receipt will be made after he approves it.'));
+          else { detail.prepend(h('div', { class: 'msg ok' }, 'Payment saved. Receipt ' + p.receipt_no + '.')); openReceipt(receiptInfo({ id: r.student_id, full_name: r.full_name, standard: r.standard, roll_no: r.roll_no }, np, p, total), true); }
         } catch (e) { rec.disabled = false; msg.append(h('div', { class: 'msg err' }, errText(e))); }
-      } }, 'Save payment and make receipt');
+      } }, teacherMode ? 'Save payment (receipt after approval)' : 'Save payment and make receipt');
       detail.replaceChildren(
         h('div', { class: 'card' }, h('h3', {}, r.roll_no + '  ' + r.full_name), h('p', { style: 'margin:0;color:var(--muted)' }, stdLabel(r.standard)),
-          h('div', { class: 'row', style: 'margin:10px 0;gap:18px' }, h('div', {}, h('small', {}, 'Total fee'), h('div', {}, h('b', {}, rs(total)))), h('div', {}, h('small', {}, 'Paid'), h('div', {}, h('b', {}, rs(paid)))), h('div', {}, h('small', {}, 'Pending'), h('div', {}, h('b', { style: 'color:' + (pend > 0 ? 'var(--bad)' : 'var(--ok)') }, rs(pend))))),
-          field('Total fee for this student (Rs.)', tot), h('div', { style: 'margin-top:8px' }, saveTot)),
+          h('div', { class: 'row', style: 'margin:10px 0;gap:18px' }, h('div', {}, h('small', {}, 'Total fee'), h('div', {}, h('b', {}, rs(total)))), h('div', {}, h('small', {}, 'Paid'), h('div', {}, h('b', {}, rs(paid)))), waitAmt > 0 ? h('div', {}, h('small', {}, 'Waiting for approval'), h('div', {}, h('b', { style: 'color:var(--gold)' }, rs(waitAmt)))) : '', h('div', {}, h('small', {}, 'Pending'), h('div', {}, h('b', { style: 'color:' + (pend > 0 ? 'var(--bad)' : 'var(--ok)') }, rs(pend))))),
+          teacherMode ? '' : field('Total fee for this student (Rs.)', tot), teacherMode ? '' : h('div', { style: 'margin-top:8px' }, saveTot)),
         h('div', { class: 'card' }, h('h3', {}, 'New payment'), h('div', { class: 'grid' }, field('Amount (Rs.)', amt), field('Date', dt), field('Mode', mode), viaBox, field('Note', note)), msg, h('div', { style: 'margin-top:10px' }, rec)),
         h('div', { class: 'card' }, h('h3', {}, 'Payments so far'), pays.length ? h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Receipt', 'Date', 'Amount', 'Mode', ''].map((x) => h('th', {}, x)))),
-          h('tbody', {}, pays.map((p) => h('tr', {}, h('td', {}, p.receipt_no), h('td', {}, fmtDay(p.paid_on)), h('td', {}, money(p.amount)), h('td', {}, p.mode + (p.online_via ? ' (' + p.online_via + ')' : '')),
-            h('td', {}, h('button', { class: 'btn line', onclick: () => openReceipt(receiptInfo({ id: r.student_id, full_name: r.full_name, standard: r.standard, roll_no: r.roll_no }, pays, p, total), true) }, 'Receipt'))))))) : h('p', { style: 'margin:0;color:var(--muted)' }, 'No payment yet.')));
+          h('tbody', {}, pays.map((p) => h('tr', {}, h('td', {}, p.status === 'pending' ? h('b', { style: 'color:var(--gold)' }, 'Waiting') : p.receipt_no), h('td', {}, fmtDay(p.paid_on)), h('td', {}, money(p.amount)), h('td', {}, p.mode + (p.online_via ? ' (' + p.online_via + ')' : '')),
+            h('td', {}, p.status === 'pending' ? '' : h('button', { class: 'btn line', onclick: () => openReceipt(receiptInfo({ id: r.student_id, full_name: r.full_name, standard: r.standard, roll_no: r.roll_no }, pays.filter((x) => x.status !== 'pending'), p, total), true) }, 'Receipt'))))))) : h('p', { style: 'margin:0;color:var(--muted)' }, 'No payment yet.')));
     }
     q.addEventListener('input', drawList);
     Promise.all([SB.select('fee_summary?select=*&status=eq.active&order=standard.asc,roll_no.asc'), SB.select('student_contacts?select=student_id,mobile')]).then(([fs, cs]) => {
@@ -701,7 +756,7 @@ body.viewing{overflow:hidden}
       if (!from.value || !to.value || from.value > to.value) return box.replaceChildren(h('div', { class: 'msg err' }, 'Please choose a valid date range.'));
       box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
       try {
-        let rows = await SB.select('payments?select=receipt_no,amount,paid_on,mode,online_via,note,students(full_name,roll_no,standard)&paid_on=gte.' + from.value + '&paid_on=lte.' + to.value + '&order=paid_on.asc,created_at.asc');
+        let rows = await SB.select('payments?select=receipt_no,amount,paid_on,mode,online_via,note,students(full_name,roll_no,standard)&status=eq.approved&paid_on=gte.' + from.value + '&paid_on=lte.' + to.value + '&order=paid_on.asc,created_at.asc');
         rows = (rows || []).filter((r) => r.students && (!std.value || r.students.standard === std.value));
         const total = rows.reduce((a, r) => a + Number(r.amount), 0), cash = rows.filter((r) => r.mode === 'Cash').reduce((a, r) => a + Number(r.amount), 0);
         const report = h('div', { id: 'pay_report' }, h('h3', {}, 'Payments ' + fmtDay(from.value) + ' to ' + fmtDay(to.value) + (std.value ? ', ' + stdLabel(std.value) : '')),
@@ -1831,7 +1886,7 @@ body.viewing{overflow:hidden}
   }
 
   // ---- Teachers: only the Director adds teachers and decides what each one may do ----
-  const T_PERMS = [['attendance', 'Take attendance'], ['marks', 'Enter marks and see results'], ['messages', 'See parent mobile numbers and send messages'], ['material', 'Study material and Test Series']];
+  const T_PERMS = [['attendance', 'Take attendance'], ['marks', 'Enter marks and see results'], ['messages', 'See parent mobile numbers and send messages'], ['fees', 'Collect fees (the receipt is made only after the Director approves)'], ['material', 'Study material and Test Series']];
   function teachersScreen() {
     const body = h('div', {});
     let tab = 'list', notice = null, editing = null, resetting = null;
@@ -2658,8 +2713,9 @@ body.viewing{overflow:hidden}
     if (p.must_change_password) return shell(changePasswordScreen(true), null);
     const canAtt = p.role === 'director' || (p.role === 'teacher' && state.teacher && (state.teacher.perms || []).includes('attendance') && (state.teacher.perms || []).includes('view_students'));
     const canRes = p.role === 'teacher' && state.teacher && (state.teacher.perms || []).includes('marks') && (state.teacher.perms || []).includes('view_students');
+    const canFees = p.role === 'teacher' && state.teacher && (state.teacher.perms || []).includes('fees');
     const prim = p.role === 'director' ? [['home', 'Home'], ['students', 'Students'], ['attendance', 'Attendance'], ['fees', 'Fees']]
-      : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null].filter(Boolean)
+      : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null, canFees ? ['fees', 'Fees'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], state.myStd === 'MSCIT' ? null : ['results', 'Results']].filter(Boolean);
     const hasMat = state.teacher && (state.teacher.perms || []).includes('material');
     state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
