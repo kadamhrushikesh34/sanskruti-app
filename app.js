@@ -650,15 +650,19 @@ body.viewing{overflow:hidden}
   }
 
   function collectFee(teacherMode) {
-    const q = h('input', { id: 'f_q', placeholder: 'Search student by name, roll number or mobile' });
-    const list = h('div', {}), detail = h('div', {});
-    let all = [];
+    const cls = h('select', { id: 'f_cls' }, h('option', { value: '' }, 'Select class'), staffStds(STDS).map((x) => h('option', { value: x }, stdLabel(x))));
+    const q = h('input', { id: 'f_q', placeholder: 'Search by name, roll number (B01, G05) or mobile', style: 'margin-top:8px' });
+    const list = h('div', { style: 'max-height:320px;overflow:auto' }), detail = h('div', {});
+    let all = [], showAll = false;
     function drawList() {
+      if (!cls.value) return list.replaceChildren(h('div', { class: 'msg info' }, 'First select the class. Roll numbers repeat in every class.'));
       const t = q.value.trim().toLowerCase();
-      if (!t) return list.replaceChildren();
-      const hit = all.filter((r) => [r.full_name, r.roll_no, r.mobile || ''].join(' ').toLowerCase().includes(t)).slice(0, 8);
-      list.replaceChildren(...(hit.length ? hit.map((r) => h('button', { class: 'pick', onclick: () => { q.value = ''; list.replaceChildren(); open(r); } }, h('b', {}, r.roll_no), '  ', r.full_name, '  ', h('span', { style: 'color:var(--muted)' }, stdLabel(r.standard) + (r.mobile ? '  |  ' + r.mobile : '')))) : [h('div', { class: 'msg info' }, 'No student found.')]));
+      if (!t && !showAll) return list.replaceChildren();
+      const hit = all.filter((r) => r.standard === cls.value && (!t || [r.full_name, r.roll_no, r.mobile || ''].join(' ').toLowerCase().includes(t)));
+      list.replaceChildren(...(hit.length ? hit.map((r) => h('button', { class: 'pick', onclick: () => { q.value = ''; showAll = false; list.replaceChildren(); open(r); } }, h('b', {}, r.roll_no), '  ', r.full_name, '  ', h('span', { style: 'color:var(--muted)' }, stdLabel(r.standard) + (r.mobile ? '  |  ' + r.mobile : '')))) : [h('div', { class: 'msg info' }, 'No student found in ' + stdLabel(cls.value) + '.')]));
     }
+    cls.addEventListener('change', () => { showAll = true; q.value = ''; detail.replaceChildren(); drawList(); });
+    q.addEventListener('focus', () => { if (cls.value && !q.value.trim()) { showAll = true; drawList(); } });
     async function open(r) {
       detail.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
       try {
@@ -709,11 +713,11 @@ body.viewing{overflow:hidden}
           h('tbody', {}, pays.map((p) => h('tr', {}, h('td', {}, p.status === 'pending' ? h('b', { style: 'color:var(--gold)' }, 'Waiting') : p.receipt_no), h('td', {}, fmtDay(p.paid_on)), h('td', {}, money(p.amount)), h('td', {}, p.mode + (p.online_via ? ' (' + p.online_via + ')' : '')),
             h('td', {}, p.status === 'pending' ? '' : h('button', { class: 'btn line', onclick: () => openReceipt(receiptInfo({ id: r.student_id, full_name: r.full_name, standard: r.standard, roll_no: r.roll_no }, pays.filter((x) => x.status !== 'pending'), p, total), true) }, 'Receipt'))))))) : h('p', { style: 'margin:0;color:var(--muted)' }, 'No payment yet.')));
     }
-    q.addEventListener('input', drawList);
+    q.addEventListener('input', drawList); drawList();
     Promise.all([SB.select('fee_summary?select=*&status=eq.active&order=standard.asc,roll_no.asc'), SB.select('student_contacts?select=student_id,mobile')]).then(([fs, cs]) => {
       const m = {}; (cs || []).forEach((c) => { m[c.student_id] = c.mobile; }); all = (fs || []).map((r) => Object.assign({ mobile: m[r.student_id] }, r));
     }, (e) => detail.replaceChildren(h('div', { class: 'msg err' }, errText(e))));
-    return h('div', {}, q, list, h('div', { style: 'margin-top:10px' }, detail));
+    return h('div', {}, field('Class', cls), q, list, h('div', { style: 'margin-top:10px' }, detail));
   }
 
   function pendingFees() {
