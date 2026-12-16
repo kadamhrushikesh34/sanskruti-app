@@ -218,6 +218,23 @@ footer{background:linear-gradient(180deg,#05281b,#031a11)}
  .strip .sin{grid-template-columns:1fr 1fr}.strip .it{padding:20px 12px;border-bottom:1px solid var(--line)}.strip .it:nth-child(2n){border-right:0}
  section{padding:56px 0}.dir{padding:24px;gap:24px}.cta .cin{padding:36px 24px}.bt .b{padding:26px}
 }
+
+/* ===== Result cards: swipe left and right ===== */
+#resCards{position:relative}
+.rbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.rbar .mut{margin:0}
+.rnav{display:flex;gap:8px}
+.rnav button{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--deep);font-size:1.2rem;cursor:pointer}
+.rnav button:focus-visible,.rtrack:focus-visible{outline:3px solid var(--au);outline-offset:2px}
+.rtrack{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 14px;scrollbar-width:thin}
+.rc{flex:0 0 min(78%,260px);scroll-snap-align:start;min-width:0;background:var(--tint);border:1px solid var(--line);border-radius:18px;padding:22px 18px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.rc .ph{width:84px;height:84px;border-radius:50%;object-fit:cover;border:3px solid var(--au);background:var(--card)}
+.rc .ph.ini{display:flex;align-items:center;justify-content:center;font:800 1.8rem "Space Grotesk",Inter,sans-serif;color:var(--deep)}
+.rc .pcn{font:800 2.4rem/1 "Space Grotesk",Inter,sans-serif;color:var(--gold);margin-top:6px}
+.rc .nm2{font-weight:700;color:var(--deep);overflow-wrap:anywhere}
+.rc .yr{color:var(--mut);font-size:.9rem}
+.rc .nt{color:var(--mut);font-size:.85rem}
+@media(prefers-reduced-motion:reduce){.rtrack{scroll-behavior:auto}}
 </style></head>
 <body>
 <header><div class="hin"><img alt="Sanskruti Classes logo" src="logo.png"><div class="brand"><b>Sanskruti Classes</b><small>Somthane</small></div>
@@ -227,7 +244,7 @@ footer{background:linear-gradient(180deg,#05281b,#031a11)}
 <div class="fcard rv rv2"><div class="fh">Free Counselling and Admission Inquiry</div><div class="fb" id="inq"></div></div></div></div>
 <div class="strip"><div class="sin"><div class="it"><b>Std 5 to 10</b><span>Science, Maths and English</span></div><div class="it"><b>MS-CIT</b><span>Computer course, morning batch</span></div><div class="it"><b>3 Mediums</b><span>Marathi, Semi-English, English</span></div><div class="it"><b>Own App</b><span>Results, attendance and videos</span></div></div></div>
 <main>
-<section id="results"><span class="ey">Our pride</span><h2>Students who made us proud</h2><div id="bannerSec"></div></section>
+<section id="results" hidden><span class="ey">Our pride</span><h2>Students who made us proud</h2><div id="resCards"></div><div id="bannerSec"></div></section>
 <section id="about"><span class="ey">About us</span><h2>Welcome to Sanskruti Classes!</h2><div class="card"><div class="tabs" id="lang"></div><div id="welcome"></div></div></section>
 <section id="courses"><span class="ey">Courses</span><h2>What we offer</h2><div class="grid" id="offer"></div></section>
 <section id="why"><span class="ey">Why Sanskruti</span><h2>Learning that stays with the student</h2><div class="why">
@@ -367,9 +384,26 @@ function drawShop(rows){
   $('#shop').replaceChildren(...rows.map(p=>{const off=Number(p.mrp)>0?Math.round((1-Number(p.price)/Number(p.mrp))*100):0;
     return h('button',{class:'pcard',on:{click:()=>openProduct(p)}},(p.images&&p.images[0])?h('img',{src:pub(p.images[0]),alt:p.name,loading:'lazy'}):'',h('b',{},p.name),h('span',{class:'mut'},p.kind+(p.standard?' | '+(p.standard==='MSCIT'?'MS-CIT':'Std '+p.standard):'')),h('span',{class:'pp'},rs(p.price),Number(p.mrp)>Number(p.price)?h('s',{class:'old',style:'font-weight:400;margin-left:8px;font-size:.95rem'},rs(p.mrp)):''),off>0?h('span',{class:'off'},off+'% off'):'')}));
 }
+
+let RES=[];
+function drawResults(){
+  const box=$('#resCards');
+  if(!RES.length){box.replaceChildren();return}
+  const track=h('div',{class:'rtrack',tabindex:'0',role:'region','aria-label':'Student results, swipe left or right'});
+  RES.forEach(r=>{
+    const ph=r.photo?h('img',{class:'ph',src:r.photo,alt:r.name,loading:'lazy'}):h('div',{class:'ph ini','aria-hidden':'true'},(r.name.trim()[0]||'S').toUpperCase());
+    track.append(h('div',{class:'rc'},ph,h('div',{class:'pcn'},String(Number(r.percent))+'%'),h('div',{class:'nm2'},r.name),h('div',{class:'yr'},(r.std?r.std+' | ':'')+'Passed out '+r.year),r.note?h('div',{class:'nt'},r.note):''));
+  });
+  const step=d=>{const c=track.firstElementChild;track.scrollBy({left:d*((c?c.getBoundingClientRect().width:240)+16),behavior:'smooth'})};
+  track.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();step(1)}if(e.key==='ArrowLeft'){e.preventDefault();step(-1)}});
+  box.replaceChildren(h('div',{class:'rbar'},h('p',{class:'mut'},'Swipe left or right to see more'),h('div',{class:'rnav'},h('button',{'aria-label':'Previous',on:{click:()=>step(-1)}},'\u2039'),h('button',{'aria-label':'Next',on:{click:()=>step(1)}},'\u203a'))),track);
+}
+function showResultsSec(){$('#results').hidden=!(RES.length||SITE.banners.length)}
 async function loadLive(){
   try{const st=await api('settings?select=key,value&key=in.(instagram,facebook,whatsapp_channel)');st.forEach(r=>{if(typeof r.value==='string'&&/^https:\/\//.test(r.value)){if(r.key==='whatsapp_channel')SITE.social.whatsapp_group=r.value;else SITE.social[r.key]=r.value}});drawContact()}catch(e){}
-  try{const b=await api('banners?select=image_path&order=sort.asc,created_at.asc');SITE.banners=b.map(x=>pub(x.image_path));$('#results').hidden=!SITE.banners.length;drawBanners()}catch(e){$('#results').hidden=true}
+  try{const b=await api('banners?select=image_path&order=sort.asc,created_at.asc');SITE.banners=b.map(x=>pub(x.image_path));drawBanners()}catch(e){}
+  try{const c=await api('result_cards?select=name,percent,year,standard,note,photo_path&order=year.desc,percent.desc,sort.asc,created_at.asc&limit=60');RES=c.map(x=>({name:x.name,percent:x.percent,year:x.year,std:x.standard?'Std '+x.standard:'',note:x.note,photo:x.photo_path?pub(x.photo_path):''}))}catch(e){RES=[]}
+  drawResults();showResultsSec();
   try{const r=await api('reviews?select=name,info,body&approved=eq.true&order=created_at.desc&limit=12');SITE.reviews=r.map(x=>({name:x.name,info:x.info,text:x.body}));drawReviews()}catch(e){}
   try{drawShop(await api('products?select=*&active=eq.true&order=kind.asc,name.asc'))}catch(e){drawShop([])}
 }
