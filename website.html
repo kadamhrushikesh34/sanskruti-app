@@ -235,6 +235,36 @@ footer{background:linear-gradient(180deg,#05281b,#031a11)}
 .rc .yr{color:var(--mut);font-size:.9rem}
 .rc .nt{color:var(--mut);font-size:.85rem}
 @media(prefers-reduced-motion:reduce){.rtrack{scroll-behavior:auto}}
+
+/* ===== Director message ===== */
+.dm{display:flex;flex-wrap:wrap;gap:40px;align-items:center;padding:36px;background:var(--paper);border-radius:26px}
+.dmf{margin:0;flex:0 0 260px;max-width:100%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+.dmf .ring{width:220px;height:220px;max-width:100%;border-radius:50%;padding:8px;background:conic-gradient(var(--au),var(--au2),var(--au));box-shadow:var(--shadow)}
+.dmf .ring img{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 18%;display:block;border:4px solid var(--paper);aspect-ratio:1/1}
+.dmf figcaption{display:flex;flex-direction:column;align-items:center;gap:4px}
+.dmf .dn{font-size:1.4rem;color:var(--em);font-family:Fraunces,Georgia,serif}
+.dmf .role{color:var(--mut);font-size:.9rem}
+.dmt{flex:1 1 320px;min-width:0}
+.dmt p{line-height:1.75;font-size:1.05rem;margin:0 0 12px}
+.dmt[data-l="mr"] p,.dmt[data-l="mr"] .dsig{font-family:"Tiro Devanagari Marathi",serif}
+.dmt .dhi{font-weight:700;color:var(--em)}
+.dmt .dsig{margin-top:18px;border-top:1px solid var(--line);padding-top:12px;color:var(--mut)}
+.dmt .dsig b{color:var(--em);font-size:1.1rem}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .dmf .dn,:root:not([data-theme="light"]) .dmt .dhi,:root:not([data-theme="light"]) .dmt .dsig b{color:var(--au2)}}
+:root[data-theme="dark"] .dmf .dn,:root[data-theme="dark"] .dmt .dhi,:root[data-theme="dark"] .dmt .dsig b{color:var(--au2)}
+@media(max-width:700px){.dm{padding:22px;gap:22px}.dmf{flex-basis:100%}}
+/* ===== Banner slider ===== */
+.btrack{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:14px}
+.btrack::-webkit-scrollbar{display:none}
+.btrack img{flex:0 0 100%;min-width:0;width:100%;scroll-snap-align:start;border-radius:14px;display:block;aspect-ratio:auto}
+@media(min-width:900px){.btrack img{flex-basis:calc(50% - 8px)}}
+.bnav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+.bnav .dots{display:flex;gap:6px;flex-wrap:wrap}
+.bnav .dots span{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.bnav .dots span.on{background:var(--gold)}
+.bnav .arrows{display:flex;gap:8px}
+.bnav button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--deep);font-size:1.3rem;cursor:pointer}
+.bnav button:focus-visible{outline:3px solid var(--au);outline-offset:2px}
 </style></head>
 <body>
 <header><div class="hin"><img alt="Sanskruti Classes logo" src="logo.png"><div class="brand"><b>Sanskruti Classes</b><small>Somthane</small></div>
@@ -260,7 +290,7 @@ footer{background:linear-gradient(180deg,#05281b,#031a11)}
 <section id="books" hidden><span class="ey">Shop</span><h2>Books and Test Series</h2><div class="grid" id="shop"></div></section>
 
 <section id="reviews-sec"><span class="ey">Reviews</span><h2>What our students and parents say</h2><div id="reviews"></div></section>
-<section id="director"><span class="ey">Leadership</span><h2>Our director</h2><div class="card dir"><img src="director.jpg" alt="Mr. Rushi Kadam Sir, Director of Sanskruti Classes"><div><b class="dn">Mr. Rushi Kadam Sir</b><span class="mut">M.Sc. Chemistry</span><p>At Sanskruti Classes we build strong concepts and confidence in every student, from Std 5 up to the board exam in Std 10.</p><p><a href="tel:9623215466">9623215466</a> / <a href="tel:9579401530">9579401530</a></p></div></div></section>
+<section id="director"><span class="ey">Leadership</span><h2>Message from the Director</h2><div class="card dm"><figure class="dmf"><div class="ring"><img src="director.jpg" alt="Mr. Rushi Kadam Sir, Director of Sanskruti Classes"></div><figcaption><b class="dn">Mr. Rushi Kadam Sir</b><span class="mut">M.Sc. Chemistry</span><span class="role">Director, Sanskruti Classes</span></figcaption></figure><div class="dmt"><div class="tabs" id="dlang"></div><div id="dmsg"></div><p class="dsig"><b>Rushi Kadam</b><br>Director, Sanskruti Classes, Somthane<br><a href="tel:9623215466">9623215466</a> / <a href="tel:9579401530">9579401530</a></p></div></div></section>
 <section class="cta"><div class="cin"><div style="position:relative;z-index:1"><h2>Book a free counselling visit</h2><p>Meet our teachers, see the classroom and choose the right batch for your child.</p></div><a class="btn" href="tel:9623215466">Call 9623215466</a></div></section>
 <section id="contact-sec"><span class="ey">Contact</span><h2>Connect with us</h2><div class="card"><p>At.Post Somthane, Tal. Sinnar, Dist. Nashik - 422103</p><div class="btns" style="justify-content:flex-start" id="contact"></div></div></section>
 </main>
@@ -283,6 +313,16 @@ const WEL={mr:['संस्कृती क्लासेसमध्ये �
  en:['At Sanskruti Classes, we are committed to providing quality education, excellent guidance, and a positive learning environment. We focus on building strong concepts, improving academic performance, and developing confidence in every student.','We provide dedicated coaching for students from Standard 5th to 10th, with experienced teachers and student-focused learning methods.','Our Motto \u2013 \u201cMoto to Give Best Education\u201d','Our mission is to empower every student with knowledge, confidence, and the skills needed for a successful future!']};
 const $=s=>document.querySelector(s);
 function h(tag,a={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(a)){if(k==='on')for(const[ev,f]of Object.entries(v))e.addEventListener(ev,f);else if(k==='class')e.className=v;else e.setAttribute(k,v)}for(const c of kids.flat())e.append(c instanceof Node?c:document.createTextNode(c??''));return e}
+const DM={
+ mr:['आदरणीय पालक आणि प्रिय विद्यार्थी मित्रांनो,','संस्कृती क्लासेसमध्ये आपले मनापासून स्वागत. आम्ही इयत्ता 5 वी ते 10 वीच्या विद्यार्थ्यांना विज्ञान, गणित आणि इंग्रजी शिकवतो, तसेच MS-CIT संगणक कोर्स घेतो.','आमचा भर पाठांतरापेक्षा **संकल्पना पक्क्या करण्यावर** आहे. नियमित चाचण्या, प्रत्येक विद्यार्थ्याकडे वैयक्तिक लक्ष आणि पालकांशी सतत संवाद यातून आम्ही विद्यार्थ्याची प्रगती तपासतो.','आमचं स्वतःचं ॲप यात मदत करतं. हजेरी, फी, चाचण्यांचे गुण आणि अभ्यास साहित्य पालकांना आणि विद्यार्थ्याला एकाच ठिकाणी मिळतं.','योग्य मार्गदर्शन, सातत्य आणि मेहनत यांच्या जोरावर प्रत्येक विद्यार्थी आपलं ध्येय गाठू शकतो, असा मला विश्वास आहे. आपल्या पाल्याच्या शिक्षणासाठी आमच्यावर विश्वास ठेवल्याबद्दल मनःपूर्वक धन्यवाद.'],
+ en:['Respected Parents and Dear Students,','A warm welcome to Sanskruti Classes. We teach Science, Maths and English to students of Std 5 to 10, and we run the MS-CIT computer course.','Our focus is on **building strong concepts**, not on learning by heart. Regular tests, personal attention to every student and regular contact with parents help us keep a close watch on each child\'s progress.','Our own app supports this. Attendance, fees, test marks and study material are available to parents and students in one place.','I believe that with the right guidance, consistency and hard work, every student can reach his or her goal. Thank you for trusting us with your child\'s education.']
+};
+let dl='mr';
+function drawDM(){
+  $('#dlang').replaceChildren(...[['mr','\u092e\u0930\u093e\u0920\u0940'],['en','English']].map(([k,l])=>h('button',{class:dl===k?'on':'',on:{click:()=>{dl=k;drawDM()}}},l)));
+  const box=$('#dmsg');box.parentElement.dataset.l=dl;
+  box.replaceChildren(...DM[dl].map((t,i)=>{const m=t.split('**');return h('p',{},...m.map((x,k)=>k%2?h('span',{class:'dhi'},x):x))}));
+}
 let lang='mr',year='2026';
 function drawLang(){
   $('#lang').replaceChildren(...[['mr','\u092e\u0930\u093e\u0920\u0940'],['en','English']].map(([k,l])=>h('button',{class:lang===k?'on':'',on:{click:()=>{lang=k;drawLang()}}},l)));
@@ -309,13 +349,17 @@ function drawContact(){
 let bi=0,ri=0;
 function drawBanners(){
   const sec=$('#bannerSec');if(!SITE.banners.length){sec.replaceChildren();return}
-  const box=h('div',{style:'display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;border-radius:14px'}),dots=h('div',{style:'display:flex;justify-content:center;gap:6px;margin-top:6px'});
-  SITE.banners.forEach(u=>box.append(h('img',{src:u,alt:'Banner',style:'flex:0 0 100%;width:100%;scroll-snap-align:center;border-radius:14px;display:block'})));
-  const dd=SITE.banners.map(()=>h('span',{style:'width:8px;height:8px;border-radius:50%;background:var(--line)'}));dd.forEach(d=>dots.append(d));
-  const mark=()=>{const i=Math.round(box.scrollLeft/(box.clientWidth||1));dd.forEach((d,k)=>{d.style.background=k===i?'var(--gold)':'var(--line)'})};
-  box.addEventListener('scroll',mark);mark();
-  if(SITE.banners.length>1)setInterval(()=>{if(!box.isConnected)return;const w=box.clientWidth,i=(Math.round(box.scrollLeft/w)+1)%SITE.banners.length;box.scrollTo({left:i*w,behavior:'smooth'})},4500);
-  sec.replaceChildren(box,dots);
+  const box=h('div',{class:'btrack',tabindex:'0',role:'region','aria-label':'Result banners, swipe left or right'});
+  SITE.banners.forEach(u=>box.append(h('img',{src:u,alt:'Result banner',loading:'lazy'})));
+  const dd=SITE.banners.map(()=>h('span',{}));
+  const w=()=>{const c=box.firstElementChild;return c?c.getBoundingClientRect().width+16:box.clientWidth};
+  const mark=()=>{const i=Math.round(box.scrollLeft/(w()||1));dd.forEach((d,k)=>d.classList.toggle('on',k===i))};
+  const go=d=>{const max=box.scrollWidth-box.clientWidth,cur=box.scrollLeft;let x=cur+d*w();if(d>0&&cur>=max-4)x=0;else if(d<0&&cur<=4)x=max;else x=Math.max(0,Math.min(max,x));box.scrollTo({left:x,behavior:'smooth'})};
+  box.addEventListener('scroll',mark);box.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();go(1)}if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}});
+  const nav=h('div',{class:'bnav'},h('div',{class:'dots'},...dd),SITE.banners.length>1?h('div',{class:'arrows'},h('button',{'aria-label':'Previous banner',on:{click:()=>go(-1)}},'\u2039'),h('button',{'aria-label':'Next banner',on:{click:()=>go(1)}},'\u203a')):'');
+  sec.replaceChildren(box,nav);mark();
+  let hold=false;['pointerdown','mouseenter','focusin'].forEach(ev=>box.addEventListener(ev,()=>{hold=true}));['mouseleave','focusout'].forEach(ev=>box.addEventListener(ev,()=>{hold=false}));
+  if(SITE.banners.length>1&&!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{if(!box.isConnected||hold)return;go(1)},5000);
 }
 function drawReviews(){
   const L=SITE.reviews,r=L[ri%Math.max(L.length,1)],el=$('#reviews');
@@ -360,7 +404,7 @@ function drawStatic(){
   drawContact();
 }
 (function(){const b=document.getElementById('menuBtn'),n=document.getElementById('nav');b.onclick=()=>{const o=n.classList.toggle('open');b.setAttribute('aria-expanded',o)};n.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{n.classList.remove('open');b.setAttribute('aria-expanded','false')}))})();
-drawStatic();drawLang();drawReviews();drawInquiry();
+drawStatic();drawLang();drawDM();drawReviews();drawInquiry();
 
 /* ---- live content from the school's database (public data only) ---- */
 const pub=p=>LIVE.url+'/storage/v1/object/public/site/'+p.split('/').map(encodeURIComponent).join('/');
