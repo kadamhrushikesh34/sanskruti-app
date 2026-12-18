@@ -51,6 +51,7 @@
       return r.blob();
     },
     removeFiles: (bucket, paths) => call('/storage/v1/object/' + bucket, { method: 'DELETE', body: { prefixes: paths } }),
-    action: (body) => call('/functions/v1/' + C.ADMIN_FUNCTION, { method: 'POST', body })
+    action: (body) => call('/functions/v1/' + C.ADMIN_FUNCTION, { method: 'POST', body }),
+    wa: (body) => call('/functions/v1/' + (C.WA_FUNCTION || 'wa-send'), { method: 'POST', body })
   };
 })();
