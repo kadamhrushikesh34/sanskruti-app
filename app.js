@@ -128,7 +128,7 @@ body.viewing{overflow:hidden}
   const state = { profile: null, teacher: null, tab: 'home', loginTab: 'student' };
 
   // ---- shell ----
-  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', report: '📊', homework: '📚', timetable: '🗓️', lowatt: '⚠️', backup: '💾', progress: '📈', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
+  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', report: '📊', homework: '📚', timetable: '🗓️', lowatt: '⚠️', backup: '💾', wa: '💬', progress: '📈', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
   const MENU_BG = ['#2c3c8a,#1f2a5c', '#0f6a7a,#0b4b57', '#d9a74e,#b27d22', '#8a3b52,#5f2538', '#3a4fa3,#27357a', '#1b7a5a,#115c3a', '#a0561f,#7a3d12', '#5b3a8c,#40276b'];
   function menuGo(id) { state.tab = id; render(); window.scrollTo(0, 0); }
   function openDrawer() {
@@ -2795,6 +2795,45 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
   const waLink = (num, text) => 'https://wa.me/91' + num + '?text=' + encodeURIComponent(text);
   const SIGN_OFF = '\n- संस्कृती क्लासेस, सोमठाणे 9623215466';
 
+  // ---- WhatsApp to parents: the server function wa-send sends Meta-approved template messages (Director only) ----
+  async function waSendAll(msgs, onProgress) {
+    const tot = { sent: 0, skipped: 0, failed: 0, failedNames: [], errors: [] };
+    for (let i = 0; i < msgs.length; i += 50) {
+      const part = msgs.slice(i, i + 50);
+      const r = await SB.wa({ action: 'send', messages: part.map((m) => ({ student_id: m.student_id, kind: m.kind, template: m.template, to: m.to, vars: m.vars, ref: m.ref })) });
+      tot.sent += r.sent; tot.skipped += r.skipped; tot.failed += r.failed;
+      (r.results || []).forEach((x) => { if (!x.ok) { tot.failedNames.push(part[x.i].label || part[x.i].to); if (x.error && !tot.errors.includes(x.error)) tot.errors.push(x.error); } });
+      if (onProgress) onProgress(Math.min(i + 50, msgs.length), msgs.length);
+    }
+    return tot;
+  }
+  async function waSummaryNumber() { try { const r = await SB.select('settings?select=value&key=eq.wa_summary_number'); return (r && r[0] && /^[0-9]{10}$/.test(r[0].value || '') && r[0].value) || ''; } catch (e) { return ''; } }
+  // one click: confirm, send to all, then one summary message (with names) to the Director's own number
+  async function waBlast(o) {
+    const { box, msgs, noMobile, what } = o;
+    box.replaceChildren();
+    if (!msgs.length) return box.append(h('div', { class: 'msg err' }, 'No parent mobile number is saved for these students.'));
+    if (!confirm('Send "' + what + '" on WhatsApp to ' + msgs.length + ' parents now?' + (noMobile ? '\n(' + noMobile + ' students have no mobile number and are left out.)' : ''))) return;
+    const prog = h('div', { class: 'msg info' }, 'Sending... 0 of ' + msgs.length);
+    box.append(prog);
+    try {
+      const tot = await waSendAll(msgs, (a, b) => { prog.textContent = 'Sending... ' + a + ' of ' + b; });
+      const lines = [h('div', { class: 'msg ' + (tot.failed ? 'err' : 'ok') }, 'Sent: ' + tot.sent + (tot.skipped ? '.  Already sent earlier today (left out): ' + tot.skipped : '') + (tot.failed ? '.  Failed: ' + tot.failed : '') + '.')];
+      if (tot.failed) lines.push(h('div', { class: 'msg err' }, 'Failed for: ' + tot.failedNames.slice(0, 15).join(', ') + (tot.failedNames.length > 15 ? ' and ' + (tot.failedNames.length - 15) + ' more' : '') + '. Reason: ' + tot.errors.slice(0, 2).join(' | ')));
+      const num = await waSummaryNumber();
+      if (!num) lines.push(h('div', { class: 'msg info' }, 'To get a summary on your own WhatsApp, save your number in More > WhatsApp.'));
+      else {
+        try {
+          const ok = msgs.map((m) => m.label).filter((n) => !tot.failedNames.includes(n)), names = ok.slice(0, 12).join(', ') + (ok.length > 12 ? ' +' + (ok.length - 12) + ' more' : '');
+          const sr = await SB.wa({ action: 'send', messages: [{ kind: 'summary', template: 'send_summary', to: num, vars: [what, String(tot.sent), String(tot.failed), names || '-'] }] });
+          lines.push(h('div', { class: sr.failed ? 'msg err' : 'msg ok' }, sr.failed ? 'The summary to your number could not be sent: ' + ((sr.results[0] || {}).error || '') : 'Summary sent to your number.'));
+        } catch (e) { lines.push(h('div', { class: 'msg err' }, 'The summary could not be sent: ' + errText(e))); }
+      }
+      prog.replaceWith(...lines);
+    } catch (e) { prog.replaceWith(h('div', { class: 'msg err' }, errText(e))); }
+  }
+
+
   // ---- backup of all data: one ZIP file with a CSV (Excel) file for every table ----
   function crc32(b) {
     let t = crc32.t;
@@ -2936,6 +2975,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     lead.value = '3';
     const box = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
     let fs = [], insts = [], contacts = {};
+    const sendBox = h('div', {});
     function draw() {
       let list = dueList(fs, insts, Number(lead.value)); if (cls.value) list = list.filter((x) => x.r.standard === cls.value);
       const total = list.reduce((a, x) => a + x.owed, 0), over = list.filter((x) => x.overdue).length;
@@ -2943,6 +2983,10 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       const wa = (x) => { const c = contacts[x.r.student_id] || {}, n = c.parent_mobile || c.mobile; if (!n) return h('small', { style: 'color:var(--muted)' }, 'no mobile'); const t = 'नमस्कार ' + (c.parent_name || 'पालक') + ', ' + x.r.full_name + ' (' + clsMr2(x.r.standard) + ') ची फी ' + rs(x.owed) + ' भरायची आहे' + (x.next ? ' (हप्त्याची तारीख: ' + fmtDay(x.next.due_date) + ')' : '') + '. कृपया लवकर भरावी.' + SIGN_OFF; return h('a', { class: 'btn line', href: waLink(n, t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'WhatsApp'); };
       box.replaceChildren(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, list.length ? h('span', {}, h('b', {}, list.length + ' students'), ' have an instalment to pay. Total ', h('b', {}, rs(total)), over ? '. ' + over + ' are late.' : '.') : 'Nobody has an instalment due. 🎉'),
         list.length ? h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn line', onclick: () => downloadCsv('fee-reminders.csv', ['Class', 'Roll', 'Name', 'Amount due', 'Next due date'], list.map((x) => [stdLabel(x.r.standard), x.r.roll_no, x.r.full_name, x.owed, x.next ? x.next.due_date : ''])) }, 'Download Excel (CSV)')) : null,
+        list.length ? h('div', { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' }, h('button', { class: 'btn gold', onclick: () => {
+          const ms = list.map((x) => { const c = contacts[x.r.student_id] || {}, n = c.parent_mobile || c.mobile; return n ? { student_id: x.r.student_id, kind: 'fee', template: 'fee_reminder_v2', to: n, label: x.r.full_name, vars: [x.r.full_name, String(Math.round(x.owed)), fmtDay(x.next ? x.next.due_date : todayIso())], ref: 'fee:' + x.r.student_id + ':' + todayIso() } : null; }).filter(Boolean);
+          waBlast({ box: sendBox, msgs: ms, noMobile: list.length - ms.length, what: 'Fee reminder' });
+        } }, 'Send to all parents on WhatsApp (' + list.length + ')'), h('small', { style: 'color:var(--muted)' }, 'Each parent gets the message once a day.')) : null, sendBox,
         list.length ? h('div', { class: 'scroll', style: 'margin-top:10px' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Class', 'Student', 'Amount due', 'Next date', ''].map((x) => h('th', {}, x)))),
           h('tbody', {}, list.map((x) => h('tr', {}, h('td', {}, stdLabel(x.r.standard)), h('td', {}, x.r.roll_no + '  ' + x.r.full_name), h('td', {}, h('b', {}, money(x.owed))), h('td', { style: x.overdue ? 'color:var(--bad);font-weight:700' : '' }, x.next ? fmtDay(x.next.due_date) + (x.overdue ? ' (late)' : '') : '-'), h('td', {}, wa(x))))))) : null));
     }
@@ -3309,6 +3353,48 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     return h('div', {}, h('h2', {}, 'Recorded Videos'), top, box);
   }
 
+
+  // ---- More > WhatsApp (Director): summary number, test message, template status and the log of sent messages ----
+  function waScreen() {
+    const num = h('input', { id: 'wa_num', inputmode: 'numeric', maxlength: '10', placeholder: '10 digit mobile', oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10); } });
+    const saveMsg = h('div', {}), testMsg = h('div', {}), tplBox = h('div', {}), logBox = h('div', {});
+    const test = h('input', { id: 'wa_test', inputmode: 'numeric', maxlength: '10', placeholder: 'Your own mobile', oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10); } });
+    waSummaryNumber().then((v) => { num.value = v; if (!test.value) test.value = v; });
+    const save = h('button', { class: 'btn gold', id: 'wa_save', onclick: async () => {
+      saveMsg.replaceChildren(); if (!/^[0-9]{10}$/.test(num.value)) return saveMsg.append(h('div', { class: 'msg err' }, 'Type exactly 10 digits.'));
+      try { await SB.upsert('settings', [{ key: 'wa_summary_number', value: num.value }], 'key'); saveMsg.append(h('div', { class: 'msg ok' }, 'Saved.')); } catch (e) { saveMsg.append(h('div', { class: 'msg err' }, errText(e))); }
+    } }, 'Save');
+    const sendTest = h('button', { class: 'btn', id: 'wa_sendtest', onclick: async () => {
+      testMsg.replaceChildren(); if (!/^[6-9][0-9]{9}$/.test(test.value)) return testMsg.append(h('div', { class: 'msg err' }, 'Type a valid 10 digit mobile number.'));
+      sendTest.disabled = true;
+      try {
+        const r = await SB.wa({ action: 'send', messages: [{ kind: 'test', template: 'fee_reminder_v2', to: test.value, vars: ['Test Student', '1000', fmtDay(todayIso())] }] });
+        testMsg.append(h('div', { class: r.sent ? 'msg ok' : 'msg err' }, r.sent ? 'Sent. Check that WhatsApp message on that number.' : 'Not sent: ' + ((r.results[0] || {}).error || 'unknown reason')));
+      } catch (e) { testMsg.append(h('div', { class: 'msg err' }, errText(e))); }
+      sendTest.disabled = false; loadLog();
+    } }, 'Send test message');
+    const checkTpl = h('button', { class: 'btn line', id: 'wa_tpl', onclick: async () => {
+      tplBox.replaceChildren(h('div', { class: 'msg info' }, 'Checking...'));
+      try {
+        const r = await SB.wa({ action: 'templates' });
+        if (r.error) return tplBox.replaceChildren(h('div', { class: 'msg info' }, r.error));
+        tplBox.replaceChildren(h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Template', 'Status'].map((x) => h('th', {}, x)))), h('tbody', {}, (r.templates || []).map((t) => h('tr', {}, h('td', {}, t.name), h('td', { style: t.status === 'APPROVED' ? 'color:var(--ok);font-weight:700' : '' }, t.status)))))));
+      } catch (e) { tplBox.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    } }, 'Check template status');
+    async function loadLog() {
+      try {
+        const rows = await SB.select('wa_messages?select=*&order=created_at.desc&limit=40');
+        logBox.replaceChildren(rows && rows.length ? h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Time', 'To', 'Message', 'Result'].map((x) => h('th', {}, x)))), h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, new Date(r.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })), h('td', {}, r.to_mobile), h('td', {}, r.template), h('td', { style: r.status === 'sent' ? 'color:var(--ok);font-weight:700' : 'color:var(--bad)' }, r.status === 'sent' ? 'Sent' : 'Failed: ' + (r.error || ''))))))) : h('div', { class: 'msg info' }, 'No message sent yet.'));
+      } catch (e) { logBox.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    loadLog();
+    return h('div', {}, h('h2', {}, 'WhatsApp'),
+      h('div', { class: 'card' }, h('h3', {}, 'Your summary number'), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'After "Send to all parents", one summary message with the names is sent to this number.'), field('Your own WhatsApp number', num), saveMsg, save),
+      h('div', { class: 'card' }, h('h3', {}, 'Send a test message'), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'Sends the approved fee reminder with sample values (Test Student, 1000) to the number below.'), field('Mobile number', test), testMsg, sendTest),
+      h('div', { class: 'card' }, h('h3', {}, 'Templates'), checkTpl, tplBox),
+      h('div', { class: 'card' }, h('h3', {}, 'Recent messages'), logBox));
+  }
+
   function moreScreen() {
     return h('div', {}, h('h2', {}, 'More'), (state.more || []).map(([id, l]) => h('button', { class: 'pick folder', onclick: () => { state.tab = id; render(); } }, h('b', {}, l))));
   }
@@ -3322,12 +3408,12 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null, canFees ? ['fees', 'Fees'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], state.myStd === 'MSCIT' ? null : ['results', 'Results']].filter(Boolean);
     const hasMat = state.teacher && (state.teacher.perms || []).includes('material');
-    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['report', 'Student report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['lowatt', 'Low attendance'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['backup', 'Backup'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['report', 'Student report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['lowatt', 'Low attendance'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['backup', 'Backup'], ['wa', 'WhatsApp'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
       : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['report', 'Student report'], ['pcheck', 'Paper Checking']] : [], hasMat ? [['homework', 'Homework']] : [], canAtt ? [['lowatt', 'Low attendance']] : [], (canAtt || hasMat) ? [['timetable', 'Timetable']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
       : [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['progress', 'Progress report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']].filter(([id]) => !(state.myStd === 'MSCIT' && ['results', 'mission', 'pscore'].includes(id)));
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, report: studentReportScreen, homework: homeworkScreen, timetable: timetableScreen, lowatt: lowAttendanceScreen, backup: backupScreen, progress: myProgressScreen, videos: videosScreen, pscore: paperScoreScreen };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, report: studentReportScreen, homework: homeworkScreen, timetable: timetableScreen, lowatt: lowAttendanceScreen, backup: backupScreen, wa: waScreen, progress: myProgressScreen, videos: videosScreen, pscore: paperScoreScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
