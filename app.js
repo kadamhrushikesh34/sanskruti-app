@@ -2483,9 +2483,23 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       ctx.font = 'bold ' + Math.round(Math.max(22, W / 16)) + 'px sans-serif'; ctx.textBaseline = 'middle';
       ctx.fillText(ok ? '✓' : '✗', Math.max(2, x - W / 11), y + Math.max(hh, 10) / 2);
     };
+    // the correct answer of a wrong step, written in green under its red box (like a teacher's correction)
+    const fixText = (ctx, txt, st, W, H) => {
+      if (!txt) return;
+      const fs = Math.round(Math.max(16, W / 40)), x = Math.max(8, st.x * W), y = Math.min(H - fs * 2.6, (st.y + st.h) * H + 4), maxW = W - x - 10;
+      ctx.font = 'bold ' + fs + 'px sans-serif'; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+      const words = ('Correct: ' + txt).split(/\s+/), lines = []; let cur = '';
+      words.forEach((w) => { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; });
+      if (cur) lines.push(cur);
+      const shown = lines.slice(0, 3), bw = Math.min(maxW, Math.max(...shown.map((l) => ctx.measureText(l).width)) + 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.fillRect(x - 4, y - 2, bw + 4, shown.length * fs * 1.2 + 4);
+      ctx.fillStyle = '#0b7a35'; shown.forEach((l, k) => ctx.fillText(l, x, y + k * fs * 1.2));
+      ctx.textBaseline = 'middle';
+    };
     // the red pen marks and the question score on page i of the student's paper
     const paintPage = (ctx, i, W, H) => {
-      qs.forEach((q) => { const ss = q.steps || []; ss.forEach((st) => { if (st.page === i) mark(ctx, st, W, H, st.ok); });
+      qs.forEach((q) => { const ss = q.steps || []; let fixedQ = false;
+        ss.forEach((st) => { if (st.page === i) { mark(ctx, st, W, H, st.ok); if (!st.ok) { const t = st.fix || (!fixedQ && !ss.some((z) => z.fix) ? q.correct_answer : ''); if (t) { fixText(ctx, t, st, W, H); fixedQ = true; } } } });
         const f = ss.find((st) => st.page === i); if (f) { ctx.fillStyle = red; ctx.font = 'bold ' + Math.round(Math.max(16, W / 24)) + 'px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; ctx.fillText(q.awarded + '/' + q.max, W - 8, f.y * H + 8); ctx.textAlign = 'left'; } });
     };
     const dlPdf = async (btn) => {
