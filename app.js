@@ -273,7 +273,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       for (const k of ['parent_mobile', 'parent_alt_mobile']) if (f[k].value && !/^[0-9]{10}$/.test(f[k].value)) return msg.append(h('div', { class: 'msg err' }, 'The parent mobile number must be exactly 10 digits.'));
       if (f.aadhaar && f.aadhaar.value && f.aadhaar.value.length !== 12) return msg.append(h('div', { class: 'msg err' }, 'Aadhaar must be 12 digits, or leave it empty.'));
       if (!consent.checked) return msg.append(h('div', { class: 'msg err' }, 'The parent / guardian must agree to the declaration.'));
-      const s = { academic_year: C.ACADEMIC_YEAR, consent: true };
+      const s = { academic_year: await currentYear(), consent: true };
       for (const k in f) if (f[k] && f[k].value !== '' && f[k].value != null) s[k] = typeof f[k].value === 'string' ? f[k].value.trim() : f[k].value;
       const snap = { date: f.admission_date.value ? fmtDay(f.admission_date.value) : '', name: f.full_name.value.trim(), dob: fmtDay(f.dob.value), gender: f.gender.value === 'F' ? 'Female' : 'Male', address: f.address.value.trim(), mobile: f.mobile.value, email: f.email.value.trim(),
         school: f.school.value.trim(), prev: f.prev_percentage.value.trim(), pname: f.parent_name.value.trim(), pmobile: f.parent_mobile.value, prel: f.parent_relation.value.trim(), palt: f.parent_alt_mobile.value,
@@ -1088,7 +1088,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       const out = h('div', {}, h('div', { class: 'msg info' }, 'Loading...'));
       (async () => {
         try {
-          const [subs, marks, studs] = await Promise.all([SB.select('exam_subjects?select=subject,out_of&exam_id=eq.' + ex.id + '&order=pos.asc,subject.asc'), SB.select('marks?select=student_id,subject,marks,absent&exam_id=eq.' + ex.id), loadStudents(ex.standard)]);
+          const [subs, marks, studs] = await Promise.all([SB.select('exam_subjects?select=subject,out_of&exam_id=eq.' + ex.id + '&order=pos.asc,subject.asc'), SB.select('marks?select=student_id,subject,marks,absent&exam_id=eq.' + ex.id)]).then(async ([sb0, mk0]) => [sb0, mk0, await studentsByIds([...new Set((mk0 || []).map((m) => m.student_id))])]);
           let contacts = {}; try { (await SB.select('student_contacts?select=student_id,mobile,parent_mobile,parent_name') || []).forEach((c) => { contacts[c.student_id] = c; }); } catch (e) { contacts = {}; }
           draw(subs || [], marks || [], studs || [], contacts);
         } catch (e) { out.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
@@ -2830,6 +2830,65 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
   const waLink = (num, text) => 'https://wa.me/91' + num + '?text=' + encodeURIComponent(text);
   const SIGN_OFF = '\n- संस्कृती क्लासेस, सोमठाणे 9623215466';
 
+  // ---- academic year: the current year is saved in the app (settings), the Director starts a new year here ----
+  async function currentYear(fresh) {
+    if (!fresh && state.year) return state.year;
+    try { const r = await SB.select('settings?select=value&key=eq.academic_year'); const v = r && r[0] && String(r[0].value || ''); if (/^[0-9]{4}-[0-9]{2}$/.test(v)) return (state.year = v); } catch (e) { /* fall back to the year in config.js */ }
+    return (state.year = C.ACADEMIC_YEAR);
+  }
+  // students by id, whatever class they are in today (old exam results must still show them)
+  async function studentsByIds(ids) {
+    const out = [];
+    for (let i = 0; i < ids.length; i += 40) out.push(...((await SB.select('students?select=id,roll_no,full_name,standard&id=in.(' + ids.slice(i, i + 40).join(',') + ')')) || []));
+    return out;
+  }
+  function yearScreen() {
+    const box = h('div', {}), out = h('div', {});
+    const nextYearOf = (y) => { const a = Number(String(y).slice(0, 4)) + 1; return a + '-' + String(a + 1).slice(-2); };
+    const NEXT = { '5': '6', '6': '7', '7': '8', '8': '9', '9': '10' };
+    async function load() {
+      box.replaceChildren(h('div', { class: 'msg info' }, 'Loading...'));
+      try {
+        const yr = await currentYear(true), st = await pagedSelect('students?select=standard&status=eq.active'), cnt = {};
+        st.forEach((x) => { cnt[x.standard] = (cnt[x.standard] || 0) + 1; });
+        const newYear = h('input', { id: 'yr_new', value: nextYearOf(yr) }), fees = {};
+        ['6', '7', '8', '9', '10'].forEach((c) => { fees[c] = h('input', { id: 'yr_fee_' + c, inputmode: 'numeric', placeholder: 'Fee, optional', style: 'max-width:130px' }); fees[c].addEventListener('input', () => { fees[c].value = fees[c].value.replace(/[^0-9]/g, ''); }); });
+        const rows = ['5', '6', '7', '8', '9'].map((c) => h('tr', {}, h('td', {}, stdLabel(c) + ' (' + (cnt[c] || 0) + ')'), h('td', {}, '→ ' + stdLabel(NEXT[c])), h('td', {}, fees[NEXT[c]])));
+        rows.push(h('tr', {}, h('td', {}, stdLabel('10') + ' (' + (cnt['10'] || 0) + ')'), h('td', {}, '→ Passed out'), h('td', {}, h('small', { style: 'color:var(--muted)' }, 'Login stops, data stays'))));
+        rows.push(h('tr', {}, h('td', {}, 'MS-CIT (' + (cnt.MSCIT || 0) + ')'), h('td', {}, 'No change'), h('td', {})));
+        const conf = h('div', {});
+        const askStart = () => {
+          const ny = newYear.value.trim();
+          if (!/^[0-9]{4}-[0-9]{2}$/.test(ny)) return conf.replaceChildren(h('div', { class: 'msg err' }, 'Write the new year like 2027-28.'));
+          if (ny <= yr) return conf.replaceChildren(h('div', { class: 'msg err' }, 'The new year must be later than ' + yr + '.'));
+          const typed = h('input', { id: 'yr_type', placeholder: 'Type START' });
+          conf.replaceChildren(h('div', { class: 'msg err' }, 'This moves every student of Std 5 to 9 to the next class with NEW roll numbers, and finishes Std 10. It is meant to be done once a year. Download the Backup first.'),
+            typed, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn red', id: 'yr_go', onclick: async () => {
+              if (typed.value.trim().toUpperCase() !== 'START') return alert('Please type START to confirm.');
+              const body = {}; Object.keys(fees).forEach((c) => { if (fees[c].value) body[c] = Number(fees[c].value); });
+              conf.replaceChildren(h('div', { class: 'msg info' }, 'Starting ' + ny + '...'));
+              try { const r = await SB.rpc('start_new_year', { p_new_year: ny, p_fees: body }); state.year = ny; done(r); } catch (e) { conf.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+            } }, 'Yes, start ' + ny), h('button', { class: 'btn line', onclick: () => conf.replaceChildren() }, 'Cancel')));
+        };
+        box.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Current academic year: ' + yr), h('p', { style: 'margin:0;color:var(--muted)' }, 'New admissions during the year are saved in this year. Roll numbers start again (B01, G01) in every new year.')),
+          h('div', { class: 'card' }, h('h3', {}, 'Start a new academic year'),
+            h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'Students move to the next class and get new roll numbers (boys B01..., girls G01..., in the order of their old roll numbers). The fee typed here is ADDED to the old total, so an unpaid old amount is carried over. Leave it empty to add nothing.'),
+            field('New year', newYear),
+            h('div', { class: 'scroll' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['From', 'To', 'New-year fee'].map((x) => h('th', {}, x)))), h('tbody', {}, rows))),
+            h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn gold', id: 'yr_start', onclick: askStart }, 'Start new year')), conf));
+      } catch (e) { box.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
+    }
+    function done(r) {
+      const ch = r.changes || [];
+      box.replaceChildren(h('div', { class: 'card', style: 'border:2px solid var(--ok)' }, h('h3', {}, 'New year ' + r.new_year + ' started'),
+        h('p', { style: 'margin:0 0 6px' }, r.promoted + ' students moved to the next class. ' + r.completed + ' students passed out.'),
+        h('div', { class: 'msg info' }, 'Login stays: Class + NEW roll number + mobile number. The password is not changed. Tell every student the new roll number.'),
+        h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn gold', id: 'yr_csv', onclick: () => downloadCsv('new-roll-numbers-' + r.new_year + '.csv', ['Name', 'Old class', 'Old roll', 'New class', 'New roll'], ch.map((x) => [x.name, x.from_std ? stdLabel(x.from_std) : '', x.from_roll, x.to_std ? stdLabel(x.to_std) : 'Passed out', x.to_roll || ''])) }, 'Download old and new roll numbers (CSV)'))));
+    }
+    load();
+    return h('div', {}, h('h2', {}, 'Academic year'), box, out);
+  }
+
   // ---- WhatsApp to parents: the server function wa-send sends Meta-approved template messages (Director only) ----
   async function waSendAll(msgs, onProgress) {
     const tot = { sent: 0, skipped: 0, failed: 0, failedNames: [], errors: [] };
@@ -3445,12 +3504,12 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null, canFees ? ['fees', 'Fees'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], state.myStd === 'MSCIT' ? null : ['results', 'Results']].filter(Boolean);
     const hasMat = state.teacher && (state.teacher.perms || []).includes('material');
-    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['report', 'Student report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['lowatt', 'Low attendance'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['backup', 'Backup'], ['wa', 'WhatsApp'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['report', 'Student report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['lowatt', 'Low attendance'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['backup', 'Backup'], ['year', 'Academic year'], ['wa', 'WhatsApp'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
       : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['report', 'Student report'], ['pcheck', 'Paper Checking']] : [], hasMat ? [['homework', 'Homework']] : [], canAtt ? [['lowatt', 'Low attendance']] : [], (canAtt || hasMat) ? [['timetable', 'Timetable']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
       : [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['progress', 'Progress report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']].filter(([id]) => !(state.myStd === 'MSCIT' && ['results', 'mission', 'pscore'].includes(id)));
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, report: studentReportScreen, homework: homeworkScreen, timetable: timetableScreen, lowatt: lowAttendanceScreen, backup: backupScreen, wa: waScreen, progress: myProgressScreen, videos: videosScreen, pscore: paperScoreScreen };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, report: studentReportScreen, homework: homeworkScreen, timetable: timetableScreen, lowatt: lowAttendanceScreen, backup: backupScreen, year: yearScreen, wa: waScreen, progress: myProgressScreen, videos: videosScreen, pscore: paperScoreScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
