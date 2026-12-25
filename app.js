@@ -2902,6 +2902,36 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     return tot;
   }
   async function waSummaryNumber() { try { const r = await SB.select('settings?select=value&key=eq.wa_summary_number'); return (r && r[0] && /^[0-9]{10}$/.test(r[0].value || '') && r[0].value) || ''; } catch (e) { return ''; } }
+  // Plain Marathi text for the manual wa.me route (same facts as the approved templates)
+  function waPlainText(m) {
+    const v = m.vars || [];
+    if (m.template === 'absent_alert') return 'नमस्कार, ' + v[0] + ' आज (' + v[1] + ') क्लासला गैरहजर होता/होती. कृपया कारण कळवावे.' + SIGN_OFF;
+    if (m.template === 'fee_reminder_v2') return 'नमस्कार, ' + v[0] + ' ची फी ₹' + v[1] + ' भरायची आहे (तारीख: ' + v[2] + '). कृपया लवकर भरावी.' + SIGN_OFF;
+    if (m.template === 'result_msg') return 'नमस्कार, ' + v[0] + ' याचा "' + v[1] + '" चा निकाल: ' + v[2] + '. टक्केवारी: ' + v[3] + '%. क्रमांक: ' + v[4] + '.' + SIGN_OFF;
+    if (m.template === 'low_attendance') return 'नमस्कार, ' + v[0] + ' ची ' + v[1] + ' महिन्याची हजेरी ' + v[2] + '% आहे (गैरहजर ' + v[3] + ' दिवस). कृपया नियमित पाठवावे.' + SIGN_OFF;
+    return '';
+  }
+  // Send one by one from the Director's own WhatsApp: every parent chat opens with the message already typed, only "Send" is pressed.
+  function waQueue(box, msgs, what) {
+    const items = msgs.filter((m) => waPlainText(m)).map((m) => ({ m, done: false }));
+    const list = h('div', {}), count = h('b', {});
+    const done = () => items.filter((x) => x.done).length;
+    const refresh = () => { count.textContent = done() + ' of ' + items.length + ' opened'; };
+    const nextBtn = h('button', { class: 'btn gold', id: 'wq_next' }, 'Open next parent');
+    const rowOf = (it) => {
+      const a = h('a', { class: 'btn line', href: waLink(it.m.to, waPlainText(it.m)), target: '_blank', rel: 'noopener', style: 'text-decoration:none;padding:6px 10px' }, 'Open');
+      const tick = h('span', { style: 'color:var(--ok);margin-left:6px' });
+      const mark = () => { it.done = true; a.textContent = 'Opened'; a.style.opacity = '.5'; tick.textContent = '✓'; refresh(); };
+      a.addEventListener('click', mark); it.mark = mark; it.href = a.href;
+      return h('div', { class: 'att-row' }, h('div', { style: 'flex:1' }, h('b', {}, it.m.label || it.m.to), h('div', { style: 'color:var(--muted);font-size:12px' }, it.m.to)), a, tick);
+    };
+    items.forEach((it) => list.append(rowOf(it)));
+    nextBtn.onclick = () => { const it = items.find((x) => !x.done); if (!it) return; it.mark(); window.open(it.href, '_blank', 'noopener'); };
+    refresh();
+    box.append(h('div', { class: 'card' }, h('h3', {}, 'Send one by one: ' + what),
+      h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'Each button opens the parent\'s WhatsApp chat with the message already written. Press Send in WhatsApp, come back here and press "Open next parent".'),
+      h('div', { class: 'row', style: 'margin-bottom:8px;flex-wrap:wrap' }, nextBtn, count), list));
+  }
   // one click: confirm, send to all, then one summary message (with names) to the Director's own number
   async function waBlast(o) {
     const { box, msgs, noMobile, what } = o;
@@ -2916,7 +2946,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       if (tot.failed) lines.push(h('div', { class: 'msg err' }, 'Failed for: ' + tot.failedNames.slice(0, 15).join(', ') + (tot.failedNames.length > 15 ? ' and ' + (tot.failedNames.length - 15) + ' more' : '') + '. Reason: ' + tot.errors.slice(0, 2).join(' | ')));
       const num = await waSummaryNumber();
       if (!num) lines.push(h('div', { class: 'msg info' }, 'To get a summary on your own WhatsApp, save your number in More > WhatsApp.'));
-      else {
+      else if (tot.sent) {
         try {
           const ok = msgs.map((m) => m.label).filter((n) => !tot.failedNames.includes(n)), names = ok.slice(0, 12).join(', ') + (ok.length > 12 ? ' +' + (ok.length - 12) + ' more' : '');
           const sr = await SB.wa({ action: 'send', messages: [{ kind: 'summary', template: 'send_summary', to: num, vars: [what, String(tot.sent), String(tot.failed), names || '-'] }] });
@@ -2924,7 +2954,8 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
         } catch (e) { lines.push(h('div', { class: 'msg err' }, 'The summary could not be sent: ' + errText(e))); }
       }
       prog.replaceWith(...lines);
-    } catch (e) { prog.replaceWith(h('div', { class: 'msg err' }, errText(e))); }
+      if (tot.failed && !tot.sent) waQueue(box, msgs, what);
+    } catch (e) { prog.replaceWith(h('div', { class: 'msg err' }, errText(e))); waQueue(box, msgs, what); }
   }
 
 
