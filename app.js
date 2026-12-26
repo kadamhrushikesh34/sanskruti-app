@@ -128,7 +128,7 @@ body.viewing{overflow:hidden}
   const state = { profile: null, teacher: null, tab: 'home', loginTab: 'student' };
 
   // ---- shell ----
-  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', report: '📊', homework: '📚', timetable: '🗓️', lowatt: '⚠️', backup: '💾', wa: '💬', progress: '📈', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
+  const MENU_ICON = { admission: '📝', results: '🏆', material: '📰', pyq: '📕', books: '📄', pcheck: '✅', omr: '🟢', report: '📊', homework: '📚', timetable: '🗓️', lowatt: '⚠️', backup: '💾', wa: '💬', progress: '📈', pscore: '💯', videos: '🎬', tests: '📝', mission: '🎯', shop: '🛍️', notices: '📢', web: '🌐', teachers: '👩‍🏫', sdata: '📊', profile: '👤' };
   const MENU_BG = ['#2c3c8a,#1f2a5c', '#0f6a7a,#0b4b57', '#d9a74e,#b27d22', '#8a3b52,#5f2538', '#3a4fa3,#27357a', '#1b7a5a,#115c3a', '#a0561f,#7a3d12', '#5b3a8c,#40276b'];
   function menuGo(id) { state.tab = id; render(); window.scrollTo(0, 0); }
   function openDrawer() {
@@ -2842,6 +2842,115 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     for (let i = 0; i < ids.length; i += 40) out.push(...((await SB.select('students?select=id,roll_no,full_name,standard&id=in.(' + ids.slice(i, i + 40).join(',') + ')')) || []));
     return out;
   }
+  // ---- More > OMR Check (free): reads the bubble sheets on the phone / computer itself, no AI and no server cost ----
+  function omrScreen() {
+    const OM = window.SKOMR;
+    if (!OM) { // the reader is a separate file (omr.js); load it the first time this screen opens
+      const box = h('div', {}, h('h2', {}, 'OMR Check (free)'), h('div', { class: 'msg info' }, 'Loading...'));
+      const sc = document.createElement('script'); sc.src = 'omr.js?v=1';
+      sc.onload = () => { if (window.SKOMR) box.replaceWith(omrScreen()); };
+      sc.onerror = () => box.replaceChildren(h('h2', {}, 'OMR Check (free)'), h('div', { class: 'msg err' }, 'The OMR reader file (omr.js) is missing. Upload omr.js to GitHub next to app.js.'));
+      document.head.append(sc); return box;
+    }
+    let cfg = {}; try { cfg = JSON.parse(localStorage.getItem('omr_cfg') || '{}'); } catch (e) { cfg = {}; }
+    const keys = Object.keys(OM.SHEETS);
+    const sel = h('select', { id: 'omr_type' }, keys.map((k) => h('option', { value: k }, OM.SHEETS[k].name)));
+    if (cfg.type && OM.SHEETS[cfg.type]) sel.value = cfg.type;
+    const title = h('input', { id: 'omr_title', placeholder: 'e.g. MHT-CET Test 05', value: cfg.title || '' });
+    const keyBox = h('textarea', { id: 'omr_key', rows: '4', placeholder: 'Write the correct answers: ABCDDABC... or 1-A 2-C 3-B ...\nUse * for a dropped question (everybody gets the marks).' }); keyBox.value = cfg.key || '';
+    const secBox = h('div', {}), keyInfo = h('div', { style: 'font-size:13px;margin-top:4px' }), out = h('div', {}), prog = h('div', {});
+    let secInputs = [], reads = null; // reads = { total, per, pages } of the last PDF
+    const num = (v, d) => { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : d; };
+    const save = () => { try { localStorage.setItem('omr_cfg', JSON.stringify({ type: sel.value, title: title.value, key: keyBox.value })); } catch (e) { /* not important */ } };
+    function drawSections() {
+      const S = OM.SHEETS[sel.value]; secInputs = [];
+      const saved = (cfg.marks && cfg.marks[sel.value]) || {};
+      secBox.replaceChildren(h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, 'Marks for each right answer, and marks cut for each wrong answer (0 if there is no negative marking).'),
+        ...S.sections.map(([name, from, to], i) => {
+          const r = h('input', { id: 'omr_r' + i, inputmode: 'decimal', value: saved[name] ? saved[name][0] : '1', style: 'max-width:70px' }), w = h('input', { id: 'omr_w' + i, inputmode: 'decimal', value: saved[name] ? saved[name][1] : '0', style: 'max-width:70px' });
+          secInputs.push({ name, from, to, r, w }); [r, w].forEach((x) => x.addEventListener('input', () => { saveMarks(); recompute(); }));
+          return h('div', { class: 'row', style: 'align-items:center;margin:4px 0' }, h('b', { style: 'min-width:140px' }, name + '  (Q ' + from + '-' + to + ')'), h('span', {}, 'Right +'), r, h('span', {}, 'Wrong −'), w);
+        }));
+    }
+    function saveMarks() { cfg.marks = cfg.marks || {}; cfg.marks[sel.value] = {}; secInputs.forEach((s) => { cfg.marks[sel.value][s.name] = [s.r.value, s.w.value]; }); try { localStorage.setItem('omr_cfg', JSON.stringify(Object.assign({}, cfg, { type: sel.value, title: title.value, key: keyBox.value }))); } catch (e) { /* not important */ } }
+    const secs = () => secInputs.map((s) => ({ name: s.name, from: s.from, to: s.to, right: num(s.r.value, 1), wrong: Math.abs(num(s.w.value, 0)) }));
+    function readKey() { const nq = OM.nQuestions(sel.value), k = OM.parseKey(keyBox.value, nq); return { nq, k }; }
+    function showKeyInfo() {
+      const { nq, k } = readKey();
+      if (!keyBox.value.trim()) return keyInfo.replaceChildren(h('span', { style: 'color:var(--muted)' }, 'Answers needed: ' + nq));
+      keyInfo.replaceChildren(h('span', { style: 'color:' + (k.missing.length ? '#b91c1c' : '#15803d') }, k.found + ' of ' + nq + ' answers read' + (k.missing.length ? '. Missing: ' + k.missing.slice(0, 12).join(', ') + (k.missing.length > 12 ? '...' : '') : '. Key is complete.')));
+    }
+    // marks of every student from the stored readings
+    function students() {
+      if (!reads) return [];
+      const { per, pages } = reads, list = [], { nq, k } = readKey(), sc = secs();
+      for (let i = 0; i * per < pages.length; i += 1) {
+        const pg = pages.slice(i * per, i * per + per), r = OM.scoreStudent(pg, k.key, sc, nq);
+        list.push({ no: i + 1, pages: pg, roll: reads.rolls[i], r, incomplete: pg.length < per });
+      }
+      const sorted = list.slice().sort((a, b) => b.r.total - a.r.total); let rank = 0, last = null;
+      sorted.forEach((s, i) => { if (s.r.total !== last) { rank = i + 1; last = s.r.total; } s.rank = s.pages.some((p) => !p.ok) ? null : rank; });
+      return list;
+    }
+    function recompute() { showKeyInfo(); if (reads) drawResults(); }
+    function openDetail(s) {
+      const { k } = readKey(), body = h('div', { class: 'viewer-body' }), close = () => { ov.remove(); document.body.classList.remove('viewing'); };
+      const ov = h('div', { class: 'viewer' }, h('div', { class: 'viewer-top' }, h('b', {}, 'Roll ' + (s.roll.text || '?') + ' - ' + s.r.total + ' / ' + s.r.max), h('span', { style: 'flex:1' }), h('button', { class: 'btn line', onclick: close }, 'Close')), body);
+      document.body.append(ov); document.body.classList.add('viewing');
+      body.replaceChildren(h('div', { class: 'msg info', style: 'margin:6px' }, 'Green = right, red = wrong, orange = more than one bubble, blue ring = the right answer the student missed.'));
+      s.pages.forEach((p, i) => {
+        if (!p.ok) return body.append(h('div', { class: 'msg err', style: 'margin:6px' }, 'Page ' + (i + 1) + ': ' + p.error));
+        const cv = h('canvas', { style: 'width:100%;max-width:760px;display:block;margin:6px auto;background:#fff' }); body.append(cv); OM.overlay(cv, p.thumb, sel.value, p.pageIdx, p.res, k.key);
+      });
+    }
+    function drawResults() {
+      const { nq, k } = readKey(), list = students(), sc = secs();
+      if (k.missing.length === nq) return out.replaceChildren(h('div', { class: 'msg info' }, reads.pages.length + ' pages read. Write the answer key above to see the marks.'));
+      const rollCount = {}; list.forEach((s) => { const t = s.roll && s.roll.text; if (t && !/\?/.test(t)) rollCount[t] = (rollCount[t] || 0) + 1; });
+      const bad = list.filter((s) => s.r.bad), dup = Object.keys(rollCount).filter((t) => rollCount[t] > 1);
+      const head = ['#', 'Roll'].concat(sc.map((s) => s.name), ['Total', '%', 'Rank', 'Check']);
+      const rowsData = list.map((s) => {
+        const pc = s.r.max ? Math.round(1000 * s.r.total / s.r.max) / 10 : 0, notes = [];
+        if (s.r.bad) notes.push('page not read'); if (s.incomplete) notes.push('page missing'); if (s.roll && /\?/.test(s.roll.text || '?')) notes.push('roll unclear'); if (s.roll && rollCount[s.roll.text] > 1) notes.push('same roll twice');
+        if (s.r.blank) notes.push(s.r.blank + ' blank'); if (s.r.multi) notes.push(s.r.multi + ' double'); if (s.r.faint) notes.push(s.r.faint + ' faint'); if (s.r.weak) notes.push(s.r.weak + ' light');
+        return { s, pc, notes, cells: [s.no, s.roll ? s.roll.text : '?'].concat(s.r.per.map((x) => x.marks), [s.r.total + ' / ' + s.r.max, pc + '%', s.rank == null ? '-' : s.rank, notes.join(', ')]) };
+      });
+      const tbl = h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px;min-width:520px' },
+        h('tr', {}, head.map((t) => h('th', { style: 'border:1px solid #cbd5d0;padding:5px 6px;background:#1f7a4d;color:#fff;text-align:left;white-space:nowrap' }, t))),
+        rowsData.map((r) => h('tr', { style: 'cursor:pointer;' + (r.s.r.bad ? 'background:#fee2e2' : r.notes.length ? 'background:#fef9c3' : ''), onclick: () => openDetail(r.s) },
+          r.cells.map((c, i) => h('td', { style: 'border:1px solid #cbd5d0;padding:4px 6px;' + (i === r.cells.length - 1 ? 'font-size:12px' : '') }, String(c))))));
+      const csv = () => downloadCsv((title.value.trim() || 'OMR result').replace(/[^\w\- ]/g, '') + '.csv', ['No', 'Roll'].concat(sc.map((s) => s.name), ['Total', 'Out of', 'Percent', 'Rank', 'Blank', 'Double marked', 'Faint', 'Check']), rowsData.map((r) => [r.s.no, r.s.roll ? r.s.roll.text : ''].concat(r.s.r.per.map((x) => x.marks), [r.s.r.total, r.s.r.max, r.pc, r.s.rank == null ? '' : r.s.rank, r.s.r.blank, r.s.r.multi, r.s.r.faint, r.notes.join('; ')])));
+      const printIt = () => { const n = h('div', { style: 'padding:10px;font-family:sans-serif' }, h('div', { style: 'font-size:18px;font-weight:700;margin-bottom:6px' }, (title.value.trim() || 'OMR result') + '  -  ' + OM.SHEETS[sel.value].name), tbl.cloneNode(true)); printNode(n, true); };
+      out.replaceChildren(
+        h('div', { class: 'msg ok' }, list.length + ' students read (' + reads.pages.length + ' pages).' + (bad.length ? ' ' + bad.length + ' could not be read (red).' : '') + (dup.length ? ' Same roll number on more than one sheet: ' + dup.join(', ') + '.' : '')),
+        k.missing.length ? h('div', { class: 'msg err' }, 'The answer key is not complete. Missing: ' + k.missing.slice(0, 15).join(', ') + (k.missing.length > 15 ? '...' : '') + '. These questions are not counted.') : null,
+        h('div', { class: 'row', style: 'margin:6px 0' }, h('button', { class: 'btn gold', onclick: csv }, 'Download Excel (CSV)'), h('button', { class: 'btn line', onclick: printIt }, 'Print')),
+        h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, 'Tap a row to see the sheet with right and wrong answers marked. Yellow rows need a quick look. Red rows could not be read.'),
+        h('div', { style: 'overflow-x:auto' }, tbl));
+    }
+    async function onPdf(f) {
+      const { nq, k } = readKey(); save();
+      prog.replaceChildren(h('div', { class: 'msg info' }, 'Reading the sheets...')); out.replaceChildren(); reads = null;
+      try {
+        const lib = await loadPdfLib(), buf = await f.arrayBuffer(), t0 = Date.now();
+        const r = await OM.readPdf(lib, buf, sel.value, (n, tot) => prog.replaceChildren(h('div', { class: 'msg info' }, 'Reading page ' + n + ' of ' + tot + '...')));
+        r.rolls = []; for (let i = 0; i * r.per < r.pages.length; i++) { const p0 = r.pages[i * r.per]; r.rolls.push(p0 && p0.ok ? p0.roll : { text: '?', bad: true }); }
+        reads = r;
+        const nStu = Math.ceil(r.pages.length / r.per), odd = r.pages.length % r.per;
+        prog.replaceChildren(h('div', { class: 'msg ' + (odd ? 'err' : 'ok') }, r.pages.length + ' pages read in ' + Math.round((Date.now() - t0) / 1000) + ' seconds. ' + (odd ? 'This sheet type has ' + r.per + ' pages per student, but the PDF has ' + r.pages.length + ' pages. Check that no page is missing.' : nStu + ' students.')));
+        drawResults();
+      } catch (e) { prog.replaceChildren(h('div', { class: 'msg err' }, 'Could not read this PDF: ' + errText(e))); }
+    }
+    sel.addEventListener('change', () => { drawSections(); save(); showKeyInfo(); reads = null; out.replaceChildren(); prog.replaceChildren(); });
+    keyBox.addEventListener('input', () => { save(); recompute(); }); title.addEventListener('input', save);
+    drawSections(); showKeyInfo();
+    return h('div', {}, h('h2', {}, 'OMR Check (free)'),
+      h('div', { style: 'color:var(--muted);font-size:13px;margin-bottom:8px' }, 'Reads the Sankalp OMR sheets directly, with no AI and no cost. Scan all the sheets one after another into ONE PDF (CamScanner or any scanner app) and upload it here. Nothing is uploaded to the server.'),
+      h('div', { class: 'card' }, field('Sheet type', sel), field('Test name', title), secBox),
+      h('div', { class: 'card' }, h('b', {}, 'Answer key'), keyBox, keyInfo),
+      h('div', { class: 'card' }, h('b', {}, 'Scanned sheets'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, 'Page order: for a 2-page sheet, first page then second page of student 1, then student 2, and so on.'), pdfButton('Upload scanned OMR sheets (PDF)', onPdf, 'gold'), prog), out);
+  }
+
   function yearScreen() {
     const box = h('div', {}), out = h('div', {});
     const nextYearOf = (y) => { const a = Number(String(y).slice(0, 4)) + 1; return a + '-' + String(a + 1).slice(-2); };
@@ -3535,12 +3644,12 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       : p.role === 'teacher' ? [['home', 'Home'], canAtt ? ['attendance', 'Attendance'] : null, canRes ? ['results', 'Results'] : null, canFees ? ['fees', 'Fees'] : null].filter(Boolean)
       : [['home', 'Home'], ['attendance', 'Attendance'], ['fees', 'Fees'], state.myStd === 'MSCIT' ? null : ['results', 'Results']].filter(Boolean);
     const hasMat = state.teacher && (state.teacher.perms || []).includes('material');
-    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['report', 'Student report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['lowatt', 'Low attendance'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['admission', 'Admission'], ['notices', 'Notices'], ['backup', 'Backup'], ['year', 'Academic year'], ['wa', 'WhatsApp'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
-      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['report', 'Student report'], ['pcheck', 'Paper Checking']] : [], hasMat ? [['homework', 'Homework']] : [], canAtt ? [['lowatt', 'Low attendance']] : [], (canAtt || hasMat) ? [['timetable', 'Timetable']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
+    state.more = p.role === 'director' ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['report', 'Student report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['lowatt', 'Low attendance'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pcheck', 'Paper Checking'], ['omr', 'OMR Check (free)'], ['admission', 'Admission'], ['notices', 'Notices'], ['backup', 'Backup'], ['year', 'Academic year'], ['wa', 'WhatsApp'], ['web', 'Website content'], ['teachers', 'Teachers'], ['sdata', 'Student details'], ['profile', 'Profile']]
+      : p.role === 'teacher' ? [].concat(hasMat ? [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books']] : [], canRes ? [['report', 'Student report'], ['pcheck', 'Paper Checking'], ['omr', 'OMR Check (free)']] : [], hasMat ? [['homework', 'Homework']] : [], canAtt ? [['lowatt', 'Low attendance']] : [], (canAtt || hasMat) ? [['timetable', 'Timetable']] : [], state.teacher && (state.teacher.perms || []).includes('messages') ? [['notices', 'Notices']] : [], [['shop', 'Our Products']], [['profile', 'Profile']])
       : [['tests', 'Test Series'], ['videos', 'Recorded Videos'], ['material', 'Free Materials'], ['pyq', 'PYQ Question Papers'], ['books', 'Books'], ['results', 'Results'], ['progress', 'Progress report'], ['homework', 'Homework'], ['timetable', 'Timetable'], ['shop', 'Our Products'], ['mission', 'Mission Board'], ['pscore', 'Paper Score'], ['profile', 'Profile']].filter(([id]) => !(state.myStd === 'MSCIT' && ['results', 'mission', 'pscore'].includes(id)));
     const onMore = state.tab === 'more' || state.more.some(([id]) => id === state.tab);
     const nav = prim.map(([id, l]) => [id, l, state.tab === id]).concat([['more', 'More', onMore]]);
-    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, report: studentReportScreen, homework: homeworkScreen, timetable: timetableScreen, lowatt: lowAttendanceScreen, backup: backupScreen, year: yearScreen, wa: waScreen, progress: myProgressScreen, videos: videosScreen, pscore: paperScoreScreen };
+    const screens = { home: homeScreen, admission: admissionScreen, students: studentsScreen, attendance: p.role === 'student' ? myAttendanceScreen : attendanceScreen, fees: p.role === 'student' ? myFeesScreen : feesScreen, results: p.role === 'student' ? myResultsScreen : resultsScreen, profile: profileScreen, more: moreScreen, tests: p.role === 'student' ? myTestsScreen : testSeriesScreen, mission: p.role === 'student' ? myMissionScreen : missionBoardScreen, teachers: teachersScreen, sdata: studentDataScreen, notices: noticesScreen, web: webAdminScreen, shop: shopScreen, material: () => materialScreen({ title: 'Free Materials', cats: ['Notes', 'Free Materials', 'Test Series'] }), books: () => materialScreen({ title: 'Books', cats: ['Books'] }), pyq: pyqScreen, pcheck: paperCheckScreen, omr: omrScreen, report: studentReportScreen, homework: homeworkScreen, timetable: timetableScreen, lowatt: lowAttendanceScreen, backup: backupScreen, year: yearScreen, wa: waScreen, progress: myProgressScreen, videos: videosScreen, pscore: paperScoreScreen };
     shell((screens[state.tab] || homeScreen)(), nav);
   }
 
