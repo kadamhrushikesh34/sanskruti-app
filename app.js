@@ -2887,6 +2887,26 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     }
     const nameFile = h('input', { id: 'omr_namefile', type: 'file', accept: '.xlsx,.csv,.txt,.pdf', style: 'margin-top:6px' });
     nameFile.addEventListener('change', () => { const f = nameFile.files && nameFile.files[0]; nameFile.value = ''; if (f) loadNames(f); });
+    // the answer key from a typed PDF, Excel or CSV file: its text is read and written into the key box as "1-A 2-C ..." so that it can be checked
+    const keyMsg = h('div', { style: 'font-size:13px;margin-top:4px' });
+    async function loadKey(f) {
+      keyMsg.style.color = 'var(--muted)'; keyMsg.textContent = 'Reading the file...';
+      try {
+        const nm = f.name.toLowerCase(); let txt = '';
+        if (/\.pdf$/.test(nm)) {
+          const lib = await loadPdfLib(), doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise, parts = [];
+          for (let n = 1; n <= doc.numPages; n++) { const tc = await (await doc.getPage(n)).getTextContent(); tc.items.forEach((it) => { parts.push(String(it.str)); }); }
+          txt = parts.join(' ');
+        } else txt = (await readTable(f)).map((r) => r.join(' ')).join('\n');
+        if (!txt.trim()) { keyMsg.style.color = '#b91c1c'; keyMsg.textContent = 'No text found. This PDF looks like a photo or a scan, which cannot be read here. Please upload a typed PDF or an Excel file, or type the key.'; return; }
+        const nq = OM.nQuestions(sel.value), k = OM.parseKey(txt.replace(/[()\[\]]/g, ' '), nq);
+        if (!k.found) { keyMsg.style.color = '#b91c1c'; keyMsg.textContent = 'No answers (A, B, C, D) were found in this file.'; return; }
+        keyBox.value = Array.from({ length: nq }, (_, i) => i + 1).filter((q) => k.key[q]).map((q) => q + '-' + k.key[q]).join(' ');
+        save(); showKeyInfo(); recompute(); keyMsg.textContent = 'Read from the file. Please check the key below, and correct it if anything is wrong.';
+      } catch (e) { keyMsg.style.color = '#b91c1c'; keyMsg.textContent = errText(e); }
+    }
+    const keyFile = h('input', { id: 'omr_keyfile', type: 'file', accept: '.xlsx,.csv,.txt,.pdf', style: 'margin:6px 0' });
+    keyFile.addEventListener('change', () => { const f = keyFile.files && keyFile.files[0]; keyFile.value = ''; if (f) loadKey(f); });
     const nameMap = () => { const m = {}; String(namesBox.value || '').split(/\r?\n/).forEach((ln) => { const x = ln.trim().match(/^(\d{1,6})[\s,;:.\-\t]+(.+)$/); if (x) m[normRoll(x[1])] = x[2].trim(); }); return m; };
     let hist = {}; try { hist = JSON.parse(localStorage.getItem('omr_hist') || '{}'); } catch (e) { hist = {}; }
     const prevSel = h('select', { id: 'omr_prev' }), prevInfo = h('div', { style: 'font-size:13px;margin-top:4px;color:var(--muted)' });
@@ -2906,7 +2926,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     }
     function saveMarks() { cfg.marks = cfg.marks || {}; cfg.marks[sel.value] = {}; secInputs.forEach((s) => { cfg.marks[sel.value][s.name] = [s.r.value, s.w.value]; }); try { localStorage.setItem('omr_cfg', JSON.stringify(Object.assign({}, cfg, { type: sel.value, title: title.value, key: keyBox.value, names: namesBox.value }))); } catch (e) { /* not important */ } }
     const secs = () => secInputs.map((s) => ({ name: s.name, from: s.from, to: s.to, right: num(s.r.value, 1), wrong: Math.abs(num(s.w.value, 0)) }));
-    function readKey() { const nq = OM.nQuestions(sel.value), k = OM.parseKey(keyBox.value, nq); return { nq, k }; }
+    function readKey() { const nq = OM.nQuestions(sel.value), k = OM.parseKey(keyBox.value.replace(/[()\[\]]/g, ' '), nq); return { nq, k }; }
     function showKeyInfo() {
       const { nq, k } = readKey();
       if (!keyBox.value.trim()) return keyInfo.replaceChildren(h('span', { style: 'color:var(--muted)' }, 'Answers needed: ' + nq));
@@ -2997,7 +3017,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     return h('div', {}, h('h2', {}, 'OMR Check (free)'),
       h('div', { style: 'color:var(--muted);font-size:13px;margin-bottom:8px' }, 'Reads the Sankalp OMR sheets directly, with no AI and no cost. Scan all the sheets one after another into ONE PDF (CamScanner or any scanner app) and upload it here. Nothing is uploaded to the server.'),
       h('div', { class: 'card' }, field('Sheet type', sel), field('Test name', title), secBox),
-      h('div', { class: 'card' }, h('b', {}, 'Answer key'), keyBox, keyInfo),
+      h('div', { class: 'card' }, h('b', {}, 'Answer key'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 4px' }, 'Upload a typed PDF, Excel or CSV file with the answers, or type / paste them below.'), keyFile, keyBox, keyInfo, keyMsg),
       h('div', { class: 'card' }, h('b', {}, 'Student names (optional)'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, 'Upload an Excel, CSV or PDF list with roll number and name of every student (or paste it below). The result then shows the name next to the roll number. It stays saved on this device.'), h('div', {}, nameFile), namesBox, namesInfo, h('div', { style: 'margin-top:10px' }, field('Compare with the previous test', prevSel), prevInfo)),
       h('div', { class: 'card' }, h('b', {}, 'Scanned sheets'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, 'Page order: for a 2-page sheet, first page then second page of student 1, then student 2, and so on.'), pdfButton('Upload scanned OMR sheets (PDF)', onPdf, 'gold'), prog), out);
   }
