@@ -2864,6 +2864,29 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     const normRoll = (r) => String(r == null ? '' : r).replace(/\D/g, '').replace(/^0+/, '') || (String(r).includes('0') ? '0' : '');
     const namesBox = h('textarea', { id: 'omr_names', rows: '4', placeholder: 'Paste the list from Excel: roll number and name, one student per line\n0101  Rohan Patil\n0102  Asha Shinde' }); namesBox.value = cfg.names || '';
     const namesInfo = h('div', { style: 'font-size:13px;margin-top:4px;color:var(--muted)' });
+    // a student list from an Excel / CSV / text file or a PDF (typed list) becomes lines "roll  name" in the box
+    async function loadNames(f) {
+      namesInfo.textContent = 'Reading the file...';
+      try {
+        const nm = f.name.toLowerCase(); let lines = [];
+        if (/\.pdf$/.test(nm)) {
+          const lib = await loadPdfLib(), doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+          for (let n = 1; n <= doc.numPages; n++) {
+            const tc = await (await doc.getPage(n)).getTextContent(), rowsY = {};
+            tc.items.forEach((it) => { if (!String(it.str).trim()) return; const y = Math.round(it.transform[5] / 3); (rowsY[y] = rowsY[y] || []).push([it.transform[4], String(it.str).trim()]); });
+            Object.keys(rowsY).map(Number).sort((a, b) => b - a).forEach((y) => lines.push(rowsY[y].sort((a, b) => a[0] - b[0]).map((x) => x[1]).join('  ')));
+          }
+        } else {
+          const rows = await readTable(f);
+          rows.forEach((r) => { const cells = r.map((c) => String(c == null ? '' : c).trim()).filter(Boolean), i = cells.findIndex((c) => /^\d{1,6}$/.test(c)); if (i < 0) return; const name = cells.filter((c, j) => j !== i && /[^\d\s.]/.test(c)).join(' '); if (name) lines.push(cells[i] + '\t' + name); });
+        }
+        const ok = lines.filter((ln) => /^\s*\d{1,6}[\s,;:.\-\t]+\S/.test(ln));
+        if (!ok.length) { namesInfo.textContent = 'No roll numbers and names were found in this file. Each line needs a roll number and a name.'; return; }
+        namesBox.value = ok.join('\n'); save(); showNames(); recompute();
+      } catch (e) { namesInfo.textContent = errText(e); }
+    }
+    const nameFile = h('input', { id: 'omr_namefile', type: 'file', accept: '.xlsx,.csv,.txt,.pdf', style: 'margin-top:6px' });
+    nameFile.addEventListener('change', () => { const f = nameFile.files && nameFile.files[0]; nameFile.value = ''; if (f) loadNames(f); });
     const nameMap = () => { const m = {}; String(namesBox.value || '').split(/\r?\n/).forEach((ln) => { const x = ln.trim().match(/^(\d{1,6})[\s,;:.\-\t]+(.+)$/); if (x) m[normRoll(x[1])] = x[2].trim(); }); return m; };
     let hist = {}; try { hist = JSON.parse(localStorage.getItem('omr_hist') || '{}'); } catch (e) { hist = {}; }
     const prevSel = h('select', { id: 'omr_prev' }), prevInfo = h('div', { style: 'font-size:13px;margin-top:4px;color:var(--muted)' });
@@ -2975,7 +2998,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       h('div', { style: 'color:var(--muted);font-size:13px;margin-bottom:8px' }, 'Reads the Sankalp OMR sheets directly, with no AI and no cost. Scan all the sheets one after another into ONE PDF (CamScanner or any scanner app) and upload it here. Nothing is uploaded to the server.'),
       h('div', { class: 'card' }, field('Sheet type', sel), field('Test name', title), secBox),
       h('div', { class: 'card' }, h('b', {}, 'Answer key'), keyBox, keyInfo),
-      h('div', { class: 'card' }, h('b', {}, 'Student names (optional)'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, 'Paste roll number and name of every student (from Excel). The result then shows the name next to the roll number. It stays saved on this device.'), namesBox, namesInfo, h('div', { style: 'margin-top:10px' }, field('Compare with the previous test', prevSel), prevInfo)),
+      h('div', { class: 'card' }, h('b', {}, 'Student names (optional)'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, 'Upload an Excel, CSV or PDF list with roll number and name of every student (or paste it below). The result then shows the name next to the roll number. It stays saved on this device.'), h('div', {}, nameFile), namesBox, namesInfo, h('div', { style: 'margin-top:10px' }, field('Compare with the previous test', prevSel), prevInfo)),
       h('div', { class: 'card' }, h('b', {}, 'Scanned sheets'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, 'Page order: for a 2-page sheet, first page then second page of student 1, then student 2, and so on.'), pdfButton('Upload scanned OMR sheets (PDF)', onPdf, 'gold'), prog), out);
   }
 
