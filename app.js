@@ -2860,8 +2860,17 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     const keyBox = h('textarea', { id: 'omr_key', rows: '4', placeholder: 'Write the correct answers: ABCDDABC... or 1-A 2-C 3-B ...\nUse * for a dropped question (everybody gets the marks).' }); keyBox.value = cfg.key || '';
     const secBox = h('div', {}), keyInfo = h('div', { style: 'font-size:13px;margin-top:4px' }), out = h('div', {}), prog = h('div', {});
     let secInputs = [], reads = null; // reads = { total, per, pages } of the last PDF
+    // names of the students (roll number -> name), kept on this device
+    const normRoll = (r) => String(r == null ? '' : r).replace(/\D/g, '').replace(/^0+/, '') || (String(r).includes('0') ? '0' : '');
+    const namesBox = h('textarea', { id: 'omr_names', rows: '4', placeholder: 'Paste the list from Excel: roll number and name, one student per line\n0101  Rohan Patil\n0102  Asha Shinde' }); namesBox.value = cfg.names || '';
+    const namesInfo = h('div', { style: 'font-size:13px;margin-top:4px;color:var(--muted)' });
+    const nameMap = () => { const m = {}; String(namesBox.value || '').split(/\r?\n/).forEach((ln) => { const x = ln.trim().match(/^(\d{1,6})[\s,;:.\-\t]+(.+)$/); if (x) m[normRoll(x[1])] = x[2].trim(); }); return m; };
+    let hist = {}; try { hist = JSON.parse(localStorage.getItem('omr_hist') || '{}'); } catch (e) { hist = {}; }
+    const prevSel = h('select', { id: 'omr_prev' }), prevInfo = h('div', { style: 'font-size:13px;margin-top:4px;color:var(--muted)' });
+    function fillPrev() { const keep = prevSel.value; prevSel.replaceChildren(h('option', { value: '' }, 'No comparison'), ...Object.keys(hist).sort((x, y) => (hist[y].at || '').localeCompare(hist[x].at || '')).map((k) => h('option', { value: k }, k + (hist[k].at ? '  (' + hist[k].at + ')' : '')))); if (keep && hist[keep]) prevSel.value = keep; }
+    fillPrev();
     const num = (v, d) => { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : d; };
-    const save = () => { try { localStorage.setItem('omr_cfg', JSON.stringify({ type: sel.value, title: title.value, key: keyBox.value })); } catch (e) { /* not important */ } };
+    const save = () => { try { localStorage.setItem('omr_cfg', JSON.stringify(Object.assign({}, cfg, { type: sel.value, title: title.value, key: keyBox.value, names: namesBox.value }))); } catch (e) { /* not important */ } };
     function drawSections() {
       const S = OM.SHEETS[sel.value]; secInputs = [];
       const saved = (cfg.marks && cfg.marks[sel.value]) || {};
@@ -2872,7 +2881,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
           return h('div', { class: 'row', style: 'align-items:center;margin:4px 0' }, h('b', { style: 'min-width:140px' }, name + '  (Q ' + from + '-' + to + ')'), h('span', {}, 'Right +'), r, h('span', {}, 'Wrong −'), w);
         }));
     }
-    function saveMarks() { cfg.marks = cfg.marks || {}; cfg.marks[sel.value] = {}; secInputs.forEach((s) => { cfg.marks[sel.value][s.name] = [s.r.value, s.w.value]; }); try { localStorage.setItem('omr_cfg', JSON.stringify(Object.assign({}, cfg, { type: sel.value, title: title.value, key: keyBox.value }))); } catch (e) { /* not important */ } }
+    function saveMarks() { cfg.marks = cfg.marks || {}; cfg.marks[sel.value] = {}; secInputs.forEach((s) => { cfg.marks[sel.value][s.name] = [s.r.value, s.w.value]; }); try { localStorage.setItem('omr_cfg', JSON.stringify(Object.assign({}, cfg, { type: sel.value, title: title.value, key: keyBox.value, names: namesBox.value }))); } catch (e) { /* not important */ } }
     const secs = () => secInputs.map((s) => ({ name: s.name, from: s.from, to: s.to, right: num(s.r.value, 1), wrong: Math.abs(num(s.w.value, 0)) }));
     function readKey() { const nq = OM.nQuestions(sel.value), k = OM.parseKey(keyBox.value, nq); return { nq, k }; }
     function showKeyInfo() {
@@ -2904,28 +2913,44 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       });
     }
     function drawResults() {
-      const { nq, k } = readKey(), list = students(), sc = secs();
+      const { nq, k } = readKey(), list = students(), sc = secs(), names = nameMap(), prev = prevSel.value && hist[prevSel.value] ? hist[prevSel.value].rolls : null;
       if (k.missing.length === nq) return out.replaceChildren(h('div', { class: 'msg info' }, reads.pages.length + ' pages read. Write the answer key above to see the marks.'));
       const rollCount = {}; list.forEach((s) => { const t = s.roll && s.roll.text; if (t && !/\?/.test(t)) rollCount[t] = (rollCount[t] || 0) + 1; });
-      const bad = list.filter((s) => s.r.bad), dup = Object.keys(rollCount).filter((t) => rollCount[t] > 1);
-      const head = ['#', 'Roll'].concat(sc.map((s) => s.name), ['Total', '%', 'Rank', 'Check']);
-      const rowsData = list.map((s) => {
-        const pc = s.r.max ? Math.round(1000 * s.r.total / s.r.max) / 10 : 0, notes = [];
-        if (s.r.bad) notes.push('page not read'); if (s.incomplete) notes.push('page missing'); if (s.roll && /\?/.test(s.roll.text || '?')) notes.push('roll unclear'); if (s.roll && rollCount[s.roll.text] > 1) notes.push('same roll twice');
+      const dup = Object.keys(rollCount).filter((t) => rollCount[t] > 1), haveNames = Object.keys(names).length > 0;
+      let rows = list.map((s) => {
+        const rt = s.roll ? s.roll.text : '?', nm = names[normRoll(rt)] || '', pc = s.r.max ? Math.round(1000 * s.r.total / s.r.max) / 10 : 0, notes = [];
+        const pv = prev && prev[normRoll(rt)] ? prev[normRoll(rt)] : null, pvPc = pv && pv.max ? Math.round(1000 * pv.total / pv.max) / 10 : null;
+        if (s.r.bad) notes.push('page not read'); if (s.incomplete) notes.push('page missing'); if (/\?/.test(rt)) notes.push('roll unclear'); if (s.roll && rollCount[rt] > 1) notes.push('same roll twice');
+        if (haveNames && !nm && !/\?/.test(rt)) notes.push('name not in list');
         if (s.r.blank) notes.push(s.r.blank + ' blank'); if (s.r.multi) notes.push(s.r.multi + ' double'); if (s.r.faint) notes.push(s.r.faint + ' faint'); if (s.r.weak) notes.push(s.r.weak + ' light');
-        return { s, pc, notes, cells: [s.no, s.roll ? s.roll.text : '?'].concat(s.r.per.map((x) => x.marks), [s.r.total + ' / ' + s.r.max, pc + '%', s.rank == null ? '-' : s.rank, notes.join(', ')]) };
+        return { s, rt, nm, pc, pv, pvPc, chg: pvPc == null ? null : Math.round((pc - pvPc) * 10) / 10, notes };
       });
+      rows.sort((x, y) => (x.s.r.bad ? 1 : 0) - (y.s.r.bad ? 1 : 0) || y.s.r.total - x.s.r.total || String(x.rt).localeCompare(String(y.rt)));
+      const bad = rows.filter((r) => r.s.r.bad);
+      const head = ['Rank', 'Roll'].concat(haveNames ? ['Name'] : [], ['Marks', '%'], prev ? ['Previous %', 'Change'] : [], ['Check']);
+      const cellsOf = (r) => [r.s.rank == null ? '-' : r.s.rank, r.rt].concat(haveNames ? [r.nm] : [], [r.s.r.total + ' / ' + r.s.r.max, r.pc + '%'], prev ? [r.pvPc == null ? '-' : r.pvPc + '%', r.chg == null ? '-' : (r.chg > 0 ? '+' : '') + r.chg] : [], [r.notes.join(', ')]);
       const tbl = h('table', { style: 'width:100%;border-collapse:collapse;font-size:13px;min-width:520px' },
         h('tr', {}, head.map((t) => h('th', { style: 'border:1px solid #cbd5d0;padding:5px 6px;background:#1f7a4d;color:#fff;text-align:left;white-space:nowrap' }, t))),
-        rowsData.map((r) => h('tr', { style: 'cursor:pointer;' + (r.s.r.bad ? 'background:#fee2e2' : r.notes.length ? 'background:#fef9c3' : ''), onclick: () => openDetail(r.s) },
-          r.cells.map((c, i) => h('td', { style: 'border:1px solid #cbd5d0;padding:4px 6px;' + (i === r.cells.length - 1 ? 'font-size:12px' : '') }, String(c))))));
-      const csv = () => downloadCsv((title.value.trim() || 'OMR result').replace(/[^\w\- ]/g, '') + '.csv', ['No', 'Roll'].concat(sc.map((s) => s.name), ['Total', 'Out of', 'Percent', 'Rank', 'Blank', 'Double marked', 'Faint', 'Check']), rowsData.map((r) => [r.s.no, r.s.roll ? r.s.roll.text : ''].concat(r.s.r.per.map((x) => x.marks), [r.s.r.total, r.s.r.max, r.pc, r.s.rank == null ? '' : r.s.rank, r.s.r.blank, r.s.r.multi, r.s.r.faint, r.notes.join('; ')])));
-      const printIt = () => { const n = h('div', { style: 'padding:10px;font-family:sans-serif' }, h('div', { style: 'font-size:18px;font-weight:700;margin-bottom:6px' }, (title.value.trim() || 'OMR result') + '  -  ' + OM.SHEETS[sel.value].name), tbl.cloneNode(true)); printNode(n, true); };
+        rows.map((r) => h('tr', { style: 'cursor:pointer;' + (r.s.r.bad ? 'background:#fee2e2' : r.notes.length ? 'background:#fef9c3' : ''), onclick: () => openDetail(r.s) },
+          cellsOf(r).map((c, i, arr) => h('td', { style: 'border:1px solid #cbd5d0;padding:4px 6px;' + (i === arr.length - 1 ? 'font-size:12px' : '') + (r.pv && head[i] === 'Change' && r.chg != null ? ';color:' + (r.chg >= 0 ? '#15803d' : '#b91c1c') : '') }, String(c))))));
+      const fname = (title.value.trim() || 'OMR result').replace(/[^\w\- ]/g, '');
+      const csv = () => downloadCsv(fname + '.csv', ['Rank', 'Roll', 'Name', 'Marks', 'Out of', 'Percent'].concat(prev ? ['Previous percent', 'Change'] : [], ['Blank', 'Double marked', 'Faint', 'Check']), rows.map((r) => [r.s.rank == null ? '' : r.s.rank, r.rt, r.nm, r.s.r.total, r.s.r.max, r.pc].concat(prev ? [r.pvPc == null ? '' : r.pvPc, r.chg == null ? '' : r.chg] : [], [r.s.r.blank, r.s.r.multi, r.s.r.faint, r.notes.join('; ')])));
+      const printIt = () => {
+        const ptbl = h('table', { style: 'width:100%;border-collapse:collapse;font-size:12px' }, h('tr', {}, head.slice(0, -1).map((t) => h('th', { style: 'border:1px solid #777;padding:4px 6px;background:#1f7a4d;color:#fff;text-align:left' }, t))), rows.map((r) => h('tr', {}, cellsOf(r).slice(0, -1).map((c) => h('td', { style: 'border:1px solid #777;padding:3px 6px' }, String(c))))));
+        printNode(h('div', { style: 'padding:14mm 12mm;font-family:sans-serif' }, h('div', { style: 'font-size:11px;color:#555' }, 'SANKALP EDUCATION FOUNDATION'), h('div', { style: 'font-size:18px;font-weight:700;margin:2px 0' }, (title.value.trim() || 'OMR result') + '  (' + OM.SHEETS[sel.value].name + ')'), h('div', { style: 'font-size:12px;margin-bottom:8px;color:#444' }, new Date().toLocaleDateString('en-GB') + '  |  ' + rows.length + ' students  |  Highest first'), ptbl), false);
+      };
+      const saveHist = () => {
+        const t = title.value.trim(); if (!t) return alert('Write the Test name at the top first. The result is saved under that name.');
+        const rolls = {}; rows.forEach((r) => { if (!/\?/.test(r.rt) && !r.s.r.bad) rolls[normRoll(r.rt)] = { total: r.s.r.total, max: r.s.r.max }; });
+        hist[t] = { at: new Date().toLocaleDateString('en-GB'), rolls }; try { localStorage.setItem('omr_hist', JSON.stringify(hist)); } catch (e) { return alert('Could not save on this device.'); }
+        fillPrev(); histMsg.textContent = 'Saved as "' + t + '". Choose it as "Compare with" for the next test.';
+      };
+      const histMsg = h('small', { style: 'color:var(--muted);margin-left:6px' });
       out.replaceChildren(
-        h('div', { class: 'msg ok' }, list.length + ' students read (' + reads.pages.length + ' pages).' + (bad.length ? ' ' + bad.length + ' could not be read (red).' : '') + (dup.length ? ' Same roll number on more than one sheet: ' + dup.join(', ') + '.' : '')),
+        h('div', { class: 'msg ok' }, rows.length + ' students read (' + reads.pages.length + ' pages), highest marks first.' + (bad.length ? ' ' + bad.length + ' could not be read (red).' : '') + (dup.length ? ' Same roll number on more than one sheet: ' + dup.join(', ') + '.' : '')),
         k.missing.length ? h('div', { class: 'msg err' }, 'The answer key is not complete. Missing: ' + k.missing.slice(0, 15).join(', ') + (k.missing.length > 15 ? '...' : '') + '. These questions are not counted.') : null,
-        h('div', { class: 'row', style: 'margin:6px 0' }, h('button', { class: 'btn gold', onclick: csv }, 'Download Excel (CSV)'), h('button', { class: 'btn line', onclick: printIt }, 'Print')),
-        h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, 'Tap a row to see the sheet with right and wrong answers marked. Yellow rows need a quick look. Red rows could not be read.'),
+        h('div', { class: 'row', style: 'margin:6px 0;align-items:center' }, h('button', { class: 'btn gold', onclick: csv }, 'Download Excel'), h('button', { class: 'btn gold', onclick: printIt }, 'Download PDF'), h('button', { class: 'btn line', onclick: saveHist }, 'Save this result'), histMsg),
+        h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, 'PDF: in the window that opens choose "Save as PDF". Tap a row to see the sheet with right and wrong answers marked. Yellow rows need a quick look. Red rows could not be read.'),
         h('div', { style: 'overflow-x:auto' }, tbl));
     }
     async function onPdf(f) {
@@ -2943,11 +2968,14 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     }
     sel.addEventListener('change', () => { drawSections(); save(); showKeyInfo(); reads = null; out.replaceChildren(); prog.replaceChildren(); });
     keyBox.addEventListener('input', () => { save(); recompute(); }); title.addEventListener('input', save);
-    drawSections(); showKeyInfo();
+    const showNames = () => { const n = Object.keys(nameMap()).length; namesInfo.textContent = n ? n + ' names read.' : ''; };
+    namesBox.addEventListener('input', () => { save(); showNames(); recompute(); }); prevSel.addEventListener('change', () => { prevInfo.textContent = ''; recompute(); });
+    drawSections(); showKeyInfo(); showNames();
     return h('div', {}, h('h2', {}, 'OMR Check (free)'),
       h('div', { style: 'color:var(--muted);font-size:13px;margin-bottom:8px' }, 'Reads the Sankalp OMR sheets directly, with no AI and no cost. Scan all the sheets one after another into ONE PDF (CamScanner or any scanner app) and upload it here. Nothing is uploaded to the server.'),
       h('div', { class: 'card' }, field('Sheet type', sel), field('Test name', title), secBox),
       h('div', { class: 'card' }, h('b', {}, 'Answer key'), keyBox, keyInfo),
+      h('div', { class: 'card' }, h('b', {}, 'Student names (optional)'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 6px' }, 'Paste roll number and name of every student (from Excel). The result then shows the name next to the roll number. It stays saved on this device.'), namesBox, namesInfo, h('div', { style: 'margin-top:10px' }, field('Compare with the previous test', prevSel), prevInfo)),
       h('div', { class: 'card' }, h('b', {}, 'Scanned sheets'), h('div', { style: 'color:var(--muted);font-size:13px;margin:2px 0 8px' }, 'Page order: for a 2-page sheet, first page then second page of student 1, then student 2, and so on.'), pdfButton('Upload scanned OMR sheets (PDF)', onPdf, 'gold'), prog), out);
   }
 
