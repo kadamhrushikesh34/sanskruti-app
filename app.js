@@ -2736,7 +2736,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       ctx.mode = null; ctx.cls = null;
       box.replaceChildren(h('div', { style: 'color:var(--muted);margin-bottom:8px' }, 'What do you want to check?'),
         h('button', { class: 'pick folder', onclick: () => showClass('theory') }, h('b', {}, '\u270D\uFE0F  Theory paper checking'), h('br'), h('span', { style: 'color:var(--muted)' }, 'Written answers: step-wise marks with red pen marks')),
-        h('button', { class: 'pick folder', onclick: () => showClass('omr') }, h('b', {}, '\u2B55  OMR checking'), h('br'), h('span', { style: 'color:var(--muted)' }, 'Bubble sheets: every question checked against the answer key')), state.profile.role === 'director' ? keepCard() : null);
+        h('div', { class: 'msg info' }, 'OMR sheets are checked in More > OMR Check (free).'), state.profile.role === 'director' ? keepCard() : null);
     }
     function showClass(mode) {
       ctx.mode = mode; ctx.cls = null;
@@ -2847,7 +2847,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     const OM = window.SKOMR;
     if (!OM) { // the reader is a separate file (omr.js); load it the first time this screen opens
       const box = h('div', {}, h('h2', {}, 'OMR Check (free)'), h('div', { class: 'msg info' }, 'Loading...'));
-      const sc = document.createElement('script'); sc.src = 'omr.js?v=1';
+      const sc = document.createElement('script'); sc.src = 'omr.js?v=2';
       sc.onload = () => { if (window.SKOMR) box.replaceWith(omrScreen()); };
       sc.onerror = () => box.replaceChildren(h('h2', {}, 'OMR Check (free)'), h('div', { class: 'msg err' }, 'The OMR reader file (omr.js) is missing. Upload omr.js to GitHub next to app.js.'));
       document.head.append(sc); return box;
