@@ -32,6 +32,17 @@ jobs:
           npx cap init "Sanskruti Classes" com.sanskruticlasses.app --web-dir dist
           npx cap add android
 
+      - name: Put the Sanskruti logo on the app icon and the opening screen
+        run: |
+          R=android/app/src/main/res
+          cp -r android-icons/mipmap-* "$R"/
+          cp android-icons/values/ic_launcher_background.xml "$R/values/"
+          rm -f "$R"/mipmap-anydpi-v26/*.xml.bak
+          for f in $(find "$R" -name splash.png); do
+            case "$f" in *land*) cp android-icons/splash_land.png "$f";; *) cp android-icons/splash_port.png "$f";; esac
+          done
+          find "$R" -name "ic_launcher*" | head -30
+
       - name: Add the print and save helper
         run: |
           D=android/app/src/main/java/com/sanskruticlasses/app
