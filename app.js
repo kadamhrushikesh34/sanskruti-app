@@ -3704,7 +3704,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
 
   function moreScreen() {
     return h('div', {}, h('h2', {}, 'More'), (state.more || []).map(([id, l]) => h('button', { class: 'pick folder', onclick: () => { state.tab = id; render(); } }, h('b', {}, l))),
-      h('p', { style: 'text-align:center;font-size:12px;color:var(--muted);margin:22px 0 4px' }, 'Designed by ', h('b', {}, 'Rk Tech Solution Pvt Ltd'), h('br'), h('a', { href: 'mailto:rushikadam2705@gmail.com', style: 'color:inherit' }, 'rushikadam2705@gmail.com')));
+      h('p', { style: 'text-align:center;font-size:12px;color:var(--muted);margin:22px 0 4px' }, 'Designed by ', h('b', {}, 'RK Tech Solution Pvt Ltd'), h('br'), h('a', { href: 'mailto:rushikadam2705@gmail.com', style: 'color:inherit' }, 'rushikadam2705@gmail.com')));
   }
   function render() {
     const p = state.profile; if (!p) return loginScreen();
