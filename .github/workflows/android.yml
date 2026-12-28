@@ -23,7 +23,7 @@ jobs:
       - name: Collect the web files
         run: |
           mkdir dist
-          cp index.html app.js sb.js config.js native.js logo.png director.jpg stamp.png sign.png pdf.min.js pdf.worker.min.js dist/
+          cp index.html app.js sb.js config.js native.js omr.js logo.png stamp.png sign.png pdf.min.js pdf.worker.min.js privacy.html website.html dist/
 
       - name: Create the Android project
         run: |
