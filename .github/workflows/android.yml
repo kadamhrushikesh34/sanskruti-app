@@ -146,7 +146,7 @@ jobs:
           const f = 'capacitor.config.json';
           if (!fs.existsSync(f)) { console.error('capacitor.config.json not found'); process.exit(1); }
           const c = JSON.parse(fs.readFileSync(f, 'utf8'));
-          c.server = { url: 'https://kadamhrushikesh34.github.io/sanskruti-app/', cleartext: false, allowNavigation: ['kadamhrushikesh34.github.io', '*.supabase.co'] };
+          c.server = { url: 'https://sanskruticlasses.in/', cleartext: false, allowNavigation: ['sanskruticlasses.in', 'www.sanskruticlasses.in', 'kadamhrushikesh34.github.io', '*.supabase.co'] };
           fs.writeFileSync(f, JSON.stringify(c, null, 2));
           console.log(fs.readFileSync(f, 'utf8'));
           "
