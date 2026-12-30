@@ -1,7 +1,7 @@
 {
  "name": "Sanskruti Classes",
  "short_name": "Sanskruti",
- "start_url": "./",
+ "start_url": "app.html",
  "scope": "./",
  "display": "standalone",
  "background_color": "#ffffff",
@@ -19,5 +19,6 @@
    "type": "image/png",
    "purpose": "any maskable"
   }
- ]
+ ],
+ "id": "app.html"
 }
