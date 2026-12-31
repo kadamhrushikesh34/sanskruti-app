@@ -472,7 +472,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     }
     // Director: one message with every absent student of the whole institute for the chosen date
     function resetInst() {
-      instBox.replaceChildren(h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn line', id: 'at_inst', onclick: instList }, 'Absent list of the whole institute for this date')));
+      instBox.replaceChildren(h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn line', id: 'at_inst', onclick: instList }, 'Class-wise attendance of the whole institute for this date')));
     }
     async function instList() {
       if (!day.value) return instBox.replaceChildren(note('err', 'Please choose a date.'));
@@ -485,10 +485,13 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
         if (ho && ho[0]) text = head + '\nया दिवशी सुट्टी होती' + (ho[0].note ? ': ' + ho[0].note : '') + '.';
         else if (!rows || !rows.length) text = null;
         else {
-          const abs = rows.filter((r) => r.status === 'A' && r.students), by = {};
+          const abs = rows.filter((r) => r.status === 'A' && r.students), by = {}, tot = {};
+          rows.forEach((r) => { if (r.students) { const k = r.students.standard; tot[k] = tot[k] || { P: 0, A: 0 }; tot[k][r.status === 'A' ? 'A' : 'P']++; } });
           abs.forEach((r) => { (by[r.students.standard] = by[r.students.standard] || []).push(r.students); });
-          const lines = STDS.filter((s) => by[s]).map((s) => clsMr(s) + ' (' + by[s].length + ')\n' + by[s].sort((x, y) => String(x.roll_no).localeCompare(String(y.roll_no), undefined, { numeric: true })).map((x) => x.roll_no + ' ' + x.full_name).join('\n'));
-          text = head + '\n' + (lines.length ? lines.join('\n\n') + '\n\nएकूण गैरहजर: ' + abs.length : 'सर्व विद्यार्थी उपस्थित होते.');
+          const lines = STDS.filter((s) => tot[s]).map((s) => clsMr(s) + ': उपस्थित ' + tot[s].P + ', गैरहजर ' + tot[s].A + ' (एकूण ' + (tot[s].P + tot[s].A) + ')' + (by[s] ? '\n' + by[s].sort((x, y) => String(x.roll_no).localeCompare(String(y.roll_no), undefined, { numeric: true })).map((x) => '  ' + x.roll_no + ' ' + x.full_name).join('\n') : ''));
+          const notTaken = STDS.filter((s) => !tot[s]).map((s) => clsMr(s));
+          const P = Object.values(tot).reduce((a, x) => a + x.P, 0);
+          text = head + '\n' + lines.join('\n\n') + '\n\nएकूण उपस्थित: ' + P + '\nएकूण गैरहजर: ' + abs.length + (notTaken.length ? '\nहजेरी घेतली नाही: ' + notTaken.join(', ') : '');
         }
         if (!text) return instBox.replaceChildren(h('div', { class: 'msg info', style: 'margin-top:14px' }, 'No attendance has been saved for ' + fmtDay(day.value) + ' yet.'));
         const copied = h('span', { style: 'color:var(--muted);margin-left:8px' }), sendBox = h('div', {});
@@ -3083,6 +3086,8 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     }
     return tot;
   }
+  // how "Send to all parents" works: 'manual' (default) opens each parent chat in the Director's own WhatsApp; 'auto' uses the Meta API through wa-send
+  async function waMode() { try { const r = await SB.select('settings?select=value&key=eq.wa_mode'); return (r && r[0] && r[0].value === 'auto') ? 'auto' : 'manual'; } catch (e) { return 'manual'; } }
   async function waSummaryNumber() { try { const r = await SB.select('settings?select=value&key=eq.wa_summary_number'); return (r && r[0] && /^[0-9]{10}$/.test(r[0].value || '') && r[0].value) || ''; } catch (e) { return ''; } }
   // Plain Marathi text for the manual wa.me route (same facts as the approved templates)
   function waPlainText(m) {
@@ -3119,6 +3124,12 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
     const { box, msgs, noMobile, what } = o;
     box.replaceChildren();
     if (!msgs.length) return box.append(h('div', { class: 'msg err' }, 'No parent mobile number is saved for these students.'));
+    if ((await waMode()) === 'manual') {
+      if (noMobile) box.append(h('div', { class: 'msg info' }, noMobile + ' students have no mobile number and are left out.'));
+      const snum = await waSummaryNumber(), names = msgs.map((m) => m.label).filter(Boolean);
+      if (snum) { const t = 'संस्कृती क्लासेस, सोमठाणे\n' + what + '\nएकूण पालक: ' + msgs.length + '\n\n' + names.join(', '); box.append(h('div', { class: 'row', style: 'margin-bottom:8px' }, h('a', { class: 'btn line', href: waLink(snum, t), target: '_blank', rel: 'noopener', style: 'text-decoration:none' }, 'Send the list of names to my own WhatsApp'))); }
+      return waQueue(box, msgs, what);
+    }
     if (!confirm('Send "' + what + '" on WhatsApp to ' + msgs.length + ' parents now?' + (noMobile ? '\n(' + noMobile + ' students have no mobile number and are left out.)' : ''))) return;
     const prog = h('div', { class: 'msg info' }, 'Sending... 0 of ' + msgs.length);
     box.append(prog);
@@ -3697,7 +3708,11 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       } catch (e) { logBox.replaceChildren(h('div', { class: 'msg err' }, errText(e))); }
     }
     loadLog();
+    const modeMsg = h('div', {}), modeSel = h('select', { id: 'wa_mode' }, h('option', { value: 'manual' }, 'Manual: opens each parent chat in my WhatsApp, I press Send'), h('option', { value: 'auto' }, 'Automatic: the app sends through Meta (needs Meta permission)'));
+    waMode().then((v) => { modeSel.value = v; });
+    const modeSave = h('button', { class: 'btn gold', id: 'wa_mode_save', onclick: async () => { modeMsg.replaceChildren(); try { await SB.upsert('settings', [{ key: 'wa_mode', value: modeSel.value }], 'key'); modeMsg.append(h('div', { class: 'msg ok' }, 'Saved.')); } catch (e) { modeMsg.append(h('div', { class: 'msg err' }, errText(e))); } } }, 'Save');
     return h('div', {}, h('h2', {}, 'WhatsApp'),
+      h('div', { class: 'card' }, h('h3', {}, 'How "Send to all parents" works'), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'Manual works today. Choose Automatic only after Meta allows sending.'), field('Mode', modeSel), modeMsg, modeSave),
       h('div', { class: 'card' }, h('h3', {}, 'Your summary number'), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'After "Send to all parents", one summary message with the names is sent to this number.'), field('Your own WhatsApp number', num), saveMsg, save),
       h('div', { class: 'card' }, h('h3', {}, 'Send a test message'), h('p', { style: 'margin:0 0 8px;color:var(--muted)' }, 'Sends the approved fee reminder with sample values (Test Student, 1000) to the number below.'), field('Mobile number', test), testMsg, sendTest),
       h('div', { class: 'card' }, h('h3', {}, 'Templates'), checkTpl, tplBox),
