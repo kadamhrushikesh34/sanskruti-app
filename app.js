@@ -100,7 +100,7 @@ body.viewing{overflow:hidden}
   const stdLabel = (s) => (s === 'MSCIT' ? 'MS-CIT' : s === 'EXT' ? 'External students' : 'Std ' + s);
   const MEDIUMS = ['Marathi medium', 'Semi-English medium', 'English medium'];
   const RULES = ['Students must maintain discipline within the coaching premises.', 'Regular attendance is mandatory; leave must be informed in advance.', 'Any damage to institute property will be chargeable.', 'Students must complete assignments and tests as per schedule.', 'Use of mobile phones is strictly prohibited during class hours.', 'The coaching institute reserves the right to expel any student for misconduct.', 'Late payment of fees may result in additional charges'];
-  const DECL = "I hereby declare that the information provided above is true and correct to the best of my knowledge. I agree to abide by the rules and regulations of the coaching institute, I hereby grant permission for my child's photograph to be used in class promotional materials, including posters, banners, and social media.";
+  const DECL = "I hereby declare that the information provided above is true and correct to the best of my knowledge. I agree to abide by the rules and regulations of the coaching institute, I hereby grant permission for my child's photograph to be used in class promotional materials, including posters, banners, and social media. I also agree to receive messages about my child's attendance, fees, results and class notices on WhatsApp on the mobile number given in this form.";
   const BATCH = (std) => (std === 'MSCIT' ? 'Morning 7:00 AM to 7:00 PM' : 'Evening 4:00 PM to 7:00 PM');
 
   // ---- tiny DOM helper (text is always set as text, never as HTML) ----
@@ -321,7 +321,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       h('div', { class: 'af-rules' }, h('h4', {}, 'Rules and Regulations'), RULES.map((r, i) => h('p', {}, (i + 1) + '. ' + r))),
       h('div', { class: 'af-div' }),
       h('div', { class: 'af-decl' }, h('b', {}, 'Declaration:'),
-        h('p', {}, 'I ', h('span', { class: 'nm' }, d.pname || ''), ' hereby declare that the information provided above is true and correct to the best of my knowledge. I agree to abide by the rules and regulations of the coaching institute, I hereby grant permission for my child\'s photograph to be used in class promotional materials, including posters, banners, and social media.'),
+        h('p', {}, 'I ', h('span', { class: 'nm' }, d.pname || ''), ' hereby declare that the information provided above is true and correct to the best of my knowledge. I agree to abide by the rules and regulations of the coaching institute, I hereby grant permission for my child\'s photograph to be used in class promotional materials, including posters, banners, and social media. I also agree to receive messages about my child\'s attendance, fees, results and class notices on WhatsApp on the mobile number given in this form.'),
         h('div', { class: 'af-sig' }, 'Signature of Student : ………………………………'),
         h('div', { class: 'af-sig' }, 'Signature of Parent/Guardian: …………………………..')),
       h('div', { class: 'af-thanks' }, 'Thank', h('br'), 'you!')));
