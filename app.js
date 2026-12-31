@@ -480,7 +480,7 @@ input,select,textarea{border-radius:10px;border-color:#d5d9e8}
       try {
         const [rows, ho, st] = await Promise.all([SB.select('attendance?select=student_id,status,students(roll_no,full_name,standard)&day=eq.' + day.value), SB.select('holidays?select=note&day=eq.' + day.value), SB.select('settings?select=value&key=eq.director_mobile')]);
         const num = String((st && st[0] && st[0].value) || '9623215466').replace(/\D/g, '').slice(-10);
-        const head = 'संस्कृती क्लासेस, सोमठाणे\nगैरहजर यादी\nदिनांक: ' + fmtDay(day.value) + ' (' + dayName(day.value) + ')\n';
+        const head = 'संस्कृती क्लासेस, सोमठाणे\nवर्गवार हजेरी\nदिनांक: ' + fmtDay(day.value) + ' (' + dayName(day.value) + ')\n';
         let text;
         if (ho && ho[0]) text = head + '\nया दिवशी सुट्टी होती' + (ho[0].note ? ': ' + ho[0].note : '') + '.';
         else if (!rows || !rows.length) text = null;
